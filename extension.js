@@ -12,24 +12,64 @@
 // in reverse order, and drop every reference so nothing leaks. enable() and
 // disable() can run many times in one session (every lock/unlock cycle).
 //
-// Phase 1: this only proves the extension loads and unloads cleanly.
-// Later phases construct the modules here and destroy them in disable().
+// Because GNOME disables extensions on the lock screen, disable() destroying
+// the store is what makes history "wipe on lock" (decision D-2).
+//
+// This file only builds modules and connects them; the real work happens in
+// the modules themselves. See docs/ARCHITECTURE.md §3 for the full order.
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {ClipboardMonitor} from './clipboardMonitor.js';
+import {HistoryStore} from './historyStore.js';
+
 export default class ClipboardPanelExtension extends Extension {
     enable() {
-        // getSettings() with no argument uses "settings-schema" from
-        // metadata.json and finds the compiled schema in our schemas/ folder.
+        // 1. Settings. getSettings() with no argument uses "settings-schema"
+        //    from metadata.json and finds the compiled schema in schemas/.
         this._settings = this.getSettings();
 
-        // Lifecycle messages only — never clipboard content. These two lines
-        // are for Phase 1 testing and will be removed before release.
+        // 2. In-memory history.
+        this._store = new HistoryStore({
+            maxItems: this._settings.get_int('max-items'),
+        });
+
+        // 3. Keep the store in sync with settings changed in prefs or via
+        //    gsettings. "changed::<key>" fires only for that key.
+        this._settingsHandlerIds = [
+            this._settings.connect('changed::max-items',
+                () => this._store.setMaxItems(this._settings.get_int('max-items'))),
+        ];
+
+        // 4. Clipboard monitor -> store.
+        this._monitor = new ClipboardMonitor({
+            settings: this._settings,
+            onText: text => this._store.addText(text),
+        });
+        this._monitor.start();
+
+        // Lifecycle messages only — never clipboard content. Removed in
+        // Phase 6 (EGO reviewers dislike chatty logs).
         console.log(`${this.metadata.uuid}: enabled`);
     }
 
     disable() {
-        // Drop the reference so the settings object can be garbage-collected.
+        // Reverse order of enable().
+
+        // 4. Stop listening first, so nothing new arrives while tearing down.
+        this._monitor?.destroy();
+        this._monitor = null;
+
+        // 3. Settings handlers.
+        for (const id of this._settingsHandlerIds ?? [])
+            this._settings.disconnect(id);
+        this._settingsHandlerIds = null;
+
+        // 2. History: dropping it here is what wipes memory on lock.
+        this._store?.destroy();
+        this._store = null;
+
+        // 1. Settings.
         this._settings = null;
 
         console.log(`${this.metadata.uuid}: disabled`);

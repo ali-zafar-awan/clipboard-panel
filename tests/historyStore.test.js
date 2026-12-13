@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Unit tests for historyStore.js (FR-2, FR-6, FR-12 store side, SEC-6, SEC-9).
+
+import {HistoryStore, ItemKind} from '../historyStore.js';
+import {test, assert, assertEqual, assertThrows} from './harness.js';
+
+// A controllable clock: tests move time forward explicitly.
+function makeClock(start = 1_000_000) {
+    let t = start;
+    return {now: () => t, advance: ms => {
+        t += ms;
+    }};
+}
+
+const texts = store => store.items.map(i => i.text);
+
+test('store: new items are added newest first', () => {
+    const store = new HistoryStore();
+    store.addText('alpha');
+    store.addText('beta');
+    store.addText('gamma');
+    assertEqual(texts(store), ['gamma', 'beta', 'alpha']);
+});
+
+test('store: item has the documented shape', () => {
+    const clock = makeClock();
+    const store = new HistoryStore({now: clock.now});
+    const item = store.addText('alpha');
+    assertEqual(Object.keys(item).sort(), ['createdAt', 'id', 'kind', 'pinned', 'text']);
+    assertEqual(item.kind, ItemKind.TEXT);
+    assertEqual(item.createdAt, 1_000_000);
+    assertEqual(item.pinned, false);
+});
+
+test('store: rejects empty, whitespace-only and non-string input', () => {
+    const store = new HistoryStore();
+    assertEqual(store.addText(''), null);
+    assertEqual(store.addText('  \n\t '), null);
+    assertEqual(store.addText(null), null);
+    assertEqual(store.addText(42), null);
+    assertEqual(store.length, 0);
+});
+
+test('store: keeps text exactly (no trimming or normalising)', () => {
+    const store = new HistoryStore();
+    const original = '  line one\r\nline two\t ';
+    store.addText(original);
+    assertEqual(store.items[0].text, original);
+});
+
+test('store: dedupe moves existing text to the top, keeps id, refreshes time', () => {
+    const clock = makeClock();
+    const store = new HistoryStore({now: clock.now});
+    const first = store.addText('alpha');
+    store.addText('beta');
+    clock.advance(5000);
+    const again = store.addText('alpha');
+    assertEqual(texts(store), ['alpha', 'beta']);
+    assertEqual(again.id, first.id);
+    assertEqual(again.createdAt, 1_005_000);
+});
+
+test('store: dedupe keeps the pin state', () => {
+    const store = new HistoryStore();
+    const item = store.addText('alpha');
+    store.setPinned(item.id, true);
+    store.addText('beta');
+    store.addText('alpha');
+    assertEqual(store.items[0].pinned, true);
+});
+
+test('store: dedupe is exact (case and whitespace matter)', () => {
+    const store = new HistoryStore();
+    store.addText('alpha');
+    store.addText('Alpha');
+    store.addText('alpha ');
+    assertEqual(store.length, 3);
+});
+
+test('store: max items evicts the oldest unpinned item', () => {
+    const store = new HistoryStore({maxItems: 3});
+    ['a', 'b', 'c', 'd'].forEach(t => store.addText(t));
+    assertEqual(texts(store), ['d', 'c', 'b']);
+});
+
+test('store: pinned items are never evicted', () => {
+    const store = new HistoryStore({maxItems: 3});
+    const a = store.addText('a');
+    store.setPinned(a.id, true);
+    ['b', 'c', 'd', 'e'].forEach(t => store.addText(t));
+    assertEqual(texts(store), ['e', 'd', 'a']);
+});
+
+test('store: when every slot is pinned, new text is rejected', () => {
+    const store = new HistoryStore({maxItems: 2});
+    for (const t of ['a', 'b'])
+        store.setPinned(store.addText(t).id, true);
+    assertEqual(store.addText('c'), null);
+    assertEqual(texts(store), ['b', 'a']);
+});
+
+test('store: setMaxItems trims immediately and clamps to 1..200', () => {
+    const store = new HistoryStore({maxItems: 10});
+    ['a', 'b', 'c', 'd', 'e'].forEach(t => store.addText(t));
+    store.setMaxItems(2);
+    assertEqual(texts(store), ['e', 'd']);
+    store.setMaxItems(0);
+    assertEqual(store.maxItems, 1);
+    store.setMaxItems(10_000);
+    assertEqual(store.maxItems, 200);
+    store.setMaxItems('nonsense');
+    assertEqual(store.maxItems, 25);
+});
+
+test('store: remove deletes one item by id', () => {
+    const store = new HistoryStore();
+    const a = store.addText('a');
+    store.addText('b');
+    assertEqual(store.remove(a.id), true);
+    assertEqual(store.remove(a.id), false);
+    assertEqual(texts(store), ['b']);
+});
+
+test('store: clear keeps pinned items by default', () => {
+    const store = new HistoryStore();
+    const a = store.addText('a');
+    store.addText('b');
+    store.setPinned(a.id, true);
+    store.clear();
+    assertEqual(texts(store), ['a']);
+});
+
+test('store: clear({keepPinned: false}) removes everything', () => {
+    const store = new HistoryStore();
+    store.setPinned(store.addText('a').id, true);
+    store.addText('b');
+    store.clear({keepPinned: false});
+    assertEqual(store.length, 0);
+});
+
+test('store: setPinned returns false for unknown ids', () => {
+    const store = new HistoryStore();
+    assertEqual(store.setPinned(999, true), false);
+});
+
+test('store: removeOlderThan expires old unpinned items only', () => {
+    const clock = makeClock();
+    const store = new HistoryStore({now: clock.now});
+    const old = store.addText('old');
+    store.addText('old-unpinned');
+    store.setPinned(old.id, true);
+    clock.advance(10 * 60_000);
+    store.addText('new');
+    clock.advance(1000);
+
+    const removed = store.removeOlderThan(5 * 60_000);
+    assertEqual(removed, 1);
+    assertEqual(texts(store), ['new', 'old']);
+});
+
+test('store: removeOlderThan(0) disables expiry', () => {
+    const clock = makeClock();
+    const store = new HistoryStore({now: clock.now});
+    store.addText('a');
+    clock.advance(1e9);
+    assertEqual(store.removeOlderThan(0), 0);
+    assertEqual(store.removeOlderThan(-5), 0);
+    assertEqual(store.length, 1);
+});
+
+test('store: items are frozen and the list is a copy', () => {
+    const store = new HistoryStore();
+    store.addText('a');
+    const list = store.items;
+    list.push({text: 'injected'});
+    assertEqual(store.length, 1);
+    assertThrows(() => {
+        'use strict';
+        store.items[0].text = 'changed';
+    }, 'item should be frozen');
+    assertEqual(store.items[0].text, 'a');
+});
+
+test('store: listeners fire on change, not on no-op', () => {
+    const store = new HistoryStore();
+    let calls = 0;
+    store.connectChanged(() => calls++);
+    const a = store.addText('a');   // change
+    store.addText('');              // rejected: no change
+    store.setPinned(a.id, false);   // already unpinned: no change
+    store.remove(12345);            // unknown: no change
+    store.clear();                  // removes 'a': change
+    store.clear();                  // empty already: no change
+    assertEqual(calls, 2);
+});
+
+test('store: disconnectChanged stops notifications', () => {
+    const store = new HistoryStore();
+    let calls = 0;
+    const id = store.connectChanged(() => calls++);
+    store.addText('a');
+    store.disconnectChanged(id);
+    store.addText('b');
+    assertEqual(calls, 1);
+});
+
+test('store: a throwing listener does not stop other listeners', () => {
+    const store = new HistoryStore();
+    let reached = false;
+    store.connectChanged(() => {
+        throw new TypeError('listener bug (expected in this test)');
+    });
+    store.connectChanged(() => {
+        reached = true;
+    });
+    store.addText('a');
+    assert(reached, 'second listener should still run');
+});
+
+test('store: destroy drops items and listeners', () => {
+    const store = new HistoryStore();
+    let calls = 0;
+    store.connectChanged(() => calls++);
+    store.addText('a');
+    store.destroy();
+    assertEqual(store.length, 0);
+    assertEqual(calls, 1);
+});
+
+test('store: ids are never reused', () => {
+    const store = new HistoryStore();
+    const a = store.addText('a');
+    store.remove(a.id);
+    const b = store.addText('b');
+    assert(b.id !== a.id, 'new item got a reused id');
+});

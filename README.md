@@ -4,12 +4,22 @@ A private clipboard history for GNOME Shell, built into the date/notification
 panel. Press **Super + V** (or click the clock) to see what you copied
 recently; click an item to copy it again.
 
-> **Status:** Phase 1 of 6 (skeleton). The extension loads and unloads
-> cleanly; it does not record anything yet.
+> **Status:** Phase 2 of 6. The extension records clipboard text in memory
+> (with all privacy filters), but has no UI yet; inspect it with Looking
+> Glass (see below).
 
 - UUID: `clipboard-panel@ali-zafar-awan.github.io`
 - Supports: GNOME Shell 50 (ES-module extension format)
 - License: GPL-2.0-or-later
+
+## Documentation
+
+| Document | What's in it |
+|---|---|
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Current status, phases, and a checklist to verify after each phase |
+| [docs/SRS.md](docs/SRS.md) | Requirements (functional, security, non-functional) and decisions made |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, dependencies, lifecycle, GNOME APIs used |
+| [docs/DESIGN.md](docs/DESIGN.md) | UI, keyboard map, per-module behaviour, design decision log |
 
 ## Privacy at a glance
 
@@ -27,11 +37,28 @@ recently; click an item to copy it again.
 |---|---|
 | `metadata.json` | Extension identity and supported GNOME versions |
 | `extension.js` | Lifecycle only: build modules in `enable()`, tear down in `disable()` |
+| `clipboardMonitor.js` | Watches the clipboard (event-driven), filters, reads text with a size cap |
+| `historyStore.js` | In-memory history: dedupe, pin, delete, clear, max size, expiry |
+| `mimeTypes.js` | Detects password-manager hints; picks the text format |
+| `sanitize.js` | Safe one-line previews; error descriptions without content |
 | `schemas/*.gschema.xml` | Every setting, with types, ranges and defaults |
+| `tests/` | Unit tests for the pure modules |
 | `tools/nested-session.sh` | Development helper: safe nested GNOME Shell |
 
-More modules arrive in later phases (monitor, store, UI, keybinding, prefs,
-storage).
+More modules arrive in later phases (UI, keybinding, prefs, storage).
+
+## Unit tests
+
+The history, sanitizing and MIME logic have no GNOME dependencies, so they
+run in a normal terminal:
+
+```bash
+gjs -m tests/run.js
+```
+
+One `Gjs-Console-WARNING … history listener failed (TypeError)` line is
+expected: a test checks that a broken listener is logged *without* its
+message.
 
 ## Install for development
 
@@ -60,6 +87,28 @@ database, so nothing it does can affect your real desktop.
 
 Wayland can't reload GNOME Shell in place, so to pick up code changes, type
 `exit` and run the script again.
+
+### Inspecting the history with Looking Glass
+
+Looking Glass is GNOME Shell's built-in JavaScript console. In the nested
+window press **Alt + F2**, type `lg`, press Enter, and use the *Evaluator*
+tab:
+
+```js
+// Put text on the clipboard (as if an app copied it)
+St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, 'hello')
+
+// Show what the extension recorded, newest first
+Main.extensionManager.lookup('clipboard-panel@ali-zafar-awan.github.io').stateObj._store.items.map(i => i.text)
+```
+
+Press Escape to close Looking Glass. Settings can be changed from the
+`[nested]` prompt, for example:
+
+```bash
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/clipboard-panel@ali-zafar-awan.github.io/schemas \
+  set org.gnome.shell.extensions.clipboard-panel private-mode true
+```
 
 ## Logs
 

@@ -82,7 +82,7 @@ These were asked and answered; don't change them without asking again.
 | FR-8 | Super + V opens the date menu with keyboard focus on the first clipboard item; pressing it again closes the menu. | 4 |
 | FR-9 | The shortcut is configurable in preferences. | 4, 5 |
 | FR-10 | GNOME's `toggle-message-tray` binding loses only our accelerator while enabled, and is restored **exactly** on disable, even after a crash. Super + M keeps opening notifications. | 4 |
-| FR-11 | A preferences window (GTK4 + libadwaita) exposes every user-facing setting. | 5 |
+| FR-11 | A preferences window (GTK4 + libadwaita) exposes every user-facing setting. Each setting's row ships in the phase that makes it work (DD-13): Phase 5 shortcut, private mode, limits, ignored apps; Phase 6 expiry, clear on lock, storage; Phase 7 images. | 5–7 |
 
 ### Nice to have (only after all must-haves pass)
 

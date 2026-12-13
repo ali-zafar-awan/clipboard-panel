@@ -42,7 +42,11 @@ is why this cannot be a separate app.
 | `ui/clipboardSection.js` | The third column: header, private toggle, Clear all, list, empty state, keyboard handling | Shell | 3 |
 | `ui/clipboardItem.js` | One row: preview label, (pin), delete | Shell | 3 |
 | `keybinding.js` | `ShortcutTakeover`: crash-safe takeover of Super+V from `toggle-message-tray`; registers our binding; calls back `onActivate` | Shell | 4 |
-| `prefs.js` | Adw preferences window, shortcut editor | GTK/Adw only | 5 |
+| `prefs.js` | Entry: builds the preferences window from the pages below | GTK/Adw only | 5 |
+| `prefs/generalPage.js` | Shortcut row, private mode, limits | GTK/Adw only | 5 |
+| `prefs/privacyPage.js` | Ignored applications list | GTK/Adw only | 5 |
+| `prefs/shortcutDialog.js` | "Press the new shortcut" dialog, conflict check, shortcut inhibiting | GTK/Adw/Gdk only | 5 |
+| `prefs/appChooserDialog.js` | Searchable installed-apps picker | GTK/Adw only | 5 |
 | `expiry.js` | Periodic expiry timer (only when `expiry-minutes` > 0) | Shell (GLib) | 6 |
 | `storage.js` | libsecret load/save/clear; created only when `persist-history` is on | Shell (Secret) | 6 |
 | `stylesheet.css` | Sizes/spacing only; colours come from the theme | n/a | 3 |
@@ -67,7 +71,15 @@ extension.js ──► clipboardMonitor.js ──► mimeTypes.js, sanitize.js
 - Modules never reach into each other's internals; they get what they need
   through constructor parameters (dependency injection), e.g.
   `new ClipboardMonitor({settings, onText})`.
-- `prefs.js` never imports Shell-side modules (EGO rule: no St/Meta/Shell in prefs).
+- `prefs.js` and `prefs/*` never import Shell-side modules (EGO rule: no
+  St/Clutter/Meta/Shell in prefs). They may import **pure** modules
+  (`accelerators.js`), which have no GNOME imports at all.
+
+```
+prefs.js ──► prefs/generalPage.js ──► prefs/shortcutDialog.js ──► accelerators.js
+         │                        └─► accelerators.js
+         └─► prefs/privacyPage.js ──► prefs/appChooserDialog.js
+```
 
 ## 3. Lifecycle
 
@@ -106,6 +118,12 @@ cycle can run many times in one session (NFR-1).
 | `Gio.Settings.get_default_value(key)` / `reset(key)` | | restore GNOME's key to "default" state (Phase 4) |
 | `PopupMenu.toggle()`, `.isOpen`; indicator `.mapped`, `.reactive` | same guards as `Panel._toggleMenu` | Super+V toggle (Phase 4) |
 | `Main.panel.toggleCalendar()` | public | shortcut fallback when the column isn't attached |
+| `ExtensionPreferences.fillPreferencesWindow(window)` (window = `Adw.PreferencesWindow`) | `resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js` | prefs entry (Phase 5) |
+| `Adw.ShortcutLabel{accelerator, disabled_text}`, `Adw.Dialog.present(parent)/close()`, `Adw.SpinRow.new_with_range`, `Adw.SwitchRow`, `Adw.ButtonContent` | Adw 1.9 (`Gtk.ShortcutLabel`, `Gtk.AppChooserDialog` are deprecated) | prefs (Phase 5) |
+| `Gdk.Toplevel.inhibit_system_shortcuts(event)` / `restore_system_shortcuts()` | GTK 4.22 | shortcut capture (Phase 5) |
+| `Gtk.accelerator_valid/name`, `Gtk.accelerator_get_default_mod_mask`, `Gdk.keyval_to_lower` | | shortcut capture (Phase 5) |
+| `Gio.SettingsSchemaSource.lookup`, `SettingsSchema.list_keys/get_key`, `SettingsSchemaKey.get_value_type/get_summary` | | conflict check (Phase 5) |
+| `Gio.AppInfo.get_all()`, `should_show()`, `get_id/get_display_name/get_icon` | (`Gio.DesktopAppInfo` moved to `GioUnix`; not used) | app chooser (Phase 5) |
 | `Main.extensionManager.lookup(uuid).stateObj` | extension instance | debugging in Looking Glass |
 
 ### GNOME internals we touch (keep this list short)
@@ -147,6 +165,6 @@ IDs are not persisted; they're reassigned on load.
 | Level | What | How |
 |---|---|---|
 | Unit | `historyStore`, `sanitize`, `mimeTypes`, `accelerators` | `gjs -m tests/run.js` (no Shell needed) |
-| Integration (automated) | keybinding, UI keyboard flow, enable/disable, crash recovery | `bash tools/headless/test-phase4.sh`: headless Shell, private bus, throwaway dconf, test-only `unsafe-helper` extension so `org.gnome.Shell.Eval` works; keys via a Clutter virtual keyboard inside that shell; screenshots via `Shell.Screenshot` |
+| Integration (automated) | keybinding, UI keyboard flow, enable/disable, crash recovery (`test-phase4.sh`); preferences window driven by keyboard/mouse (`test-phase5.sh`) | `bash tools/headless/test-phaseN.sh`: headless Shell, private bus, throwaway dconf, test-only `unsafe-helper` extension so `org.gnome.Shell.Eval` works; keys via a Clutter virtual keyboard inside that shell; screenshots via `Shell.Screenshot` |
 | Integration (manual) | look and feel, real apps | `bash tools/nested-session.sh` (devkit + throwaway dconf), Looking Glass (`Alt+F2`, `lg`) |
 | Real session | final check | after nested checks pass; watch `journalctl -f -o cat /usr/bin/gnome-shell` |

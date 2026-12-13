@@ -2,7 +2,7 @@
 //
 // Unit tests for accelerators.js (FR-10: free only our shortcut).
 
-import {normalizeAccelerator, sameStringList, withoutAccelerators} from '../accelerators.js';
+import {findConflicts, normalizeAccelerator, sameStringList, withoutAccelerators} from '../accelerators.js';
 import {test, assertEqual} from './harness.js';
 
 test('accel: case and alias spellings normalise to the same value', () => {
@@ -61,4 +61,30 @@ test('accel: sameStringList compares exactly', () => {
     assertEqual(sameStringList(['<Super>v'], ['<super>v']), false);
     assertEqual(sameStringList([], []), true);
     assertEqual(sameStringList(null, []), false);
+});
+
+const SYSTEM = [
+    {label: 'Switch applications', accels: ['<Super>Tab', '<Alt>Tab']},
+    {label: 'Lock screen', accels: ['<Super>l']},
+    {label: 'Show the notification list', accels: ['<Super>v', '<Super>m']},
+    {label: 'Lock screen', accels: ['<Mod4>L']}, // same label twice
+    {label: 'Empty', accels: []},
+];
+
+test('accel: findConflicts finds a binding however it is spelled', () => {
+    assertEqual(findConflicts('<Super>Tab', SYSTEM), ['Switch applications']);
+    assertEqual(findConflicts('<super>TAB', SYSTEM), ['Switch applications']);
+    assertEqual(findConflicts('<Super>l', SYSTEM), ['Lock screen']); // de-duplicated
+});
+
+test('accel: findConflicts returns nothing for a free shortcut', () => {
+    assertEqual(findConflicts('<Super><Shift>v', SYSTEM), []);
+    assertEqual(findConflicts('<Super>v', []), []);
+});
+
+test('accel: findConflicts tolerates bad input', () => {
+    assertEqual(findConflicts('', SYSTEM), []);
+    assertEqual(findConflicts(null, SYSTEM), []);
+    assertEqual(findConflicts('<Super>l', null), []);
+    assertEqual(findConflicts('<Super>l', [null, {label: 5, accels: ['<Super>l']}, {label: 'x'}]), []);
 });

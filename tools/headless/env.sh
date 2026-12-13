@@ -58,3 +58,107 @@ waitshell() {
     echo "headless shell did not answer; see $SB/shell.log" >&2
     return 1
 }
+
+SHOTS="${XDG_RUNTIME_DIR:-/tmp}/clipboard-panel-shots"
+
+# shot NAME — screenshot of the headless screen to $SHOTS/NAME.png
+shot() {
+    mkdir -p "$SHOTS"
+    ev "(async () => {
+        const file = Gio.File.new_for_path('$SHOTS/$1.png');
+        const stream = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
+        await new Shell.Screenshot().screenshot(false, stream);
+        stream.close(null);
+        return '$SHOTS/$1.png';
+    })()"
+}
+
+# press KEYS... — each argument is one chord, keys joined by "+", using
+# Clutter key names without KEY_: press Super_L+v  Down  Return  Control_L+a
+# Text: press_text 'hello' types characters one by one.
+press() {
+    local chords=""
+    for chord in "$@"; do chords+="'$chord',"; done
+    ev "(async () => {
+        const Clutter = imports.gi.Clutter;
+        const wait = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { r(); return GLib.SOURCE_REMOVE; }));
+        const kb = globalThis.__clipboardPanelTestKeyboard;
+        if (!kb) throw new Error('no test keyboard; run inputdevices first');
+        for (const chord of [$chords]) {
+            const keys = chord.split('+').map(n => {
+                const k = Clutter['KEY_' + n];
+                if (k === undefined) throw new Error('unknown key ' + n);
+                return k;
+            });
+            for (const k of keys) kb.notify_keyval(GLib.get_monotonic_time(), k, Clutter.KeyState.PRESSED);
+            for (const k of keys.reverse()) kb.notify_keyval(GLib.get_monotonic_time(), k, Clutter.KeyState.RELEASED);
+            await wait(300);
+        }
+        return 'ok';
+    })()"
+}
+
+press_text() {
+    local chords=() i c
+    for ((i = 0; i < ${#1}; i++)); do
+        c="${1:i:1}"
+        [ "$c" = " " ] && c=space
+        chords+=("$c")
+    done
+    press "${chords[@]}"
+}
+
+# openprefs — open our preferences window inside the headless shell.
+# GNOME starts it via D-Bus activation, so the bus needs the display name.
+openprefs() {
+    local wd
+    wd="$(ev 'GLib.getenv("WAYLAND_DISPLAY")' | sed -E "s/.*'\"(.*)\"'.*/\1/")"
+    dbus-update-activation-environment WAYLAND_DISPLAY="$wd" \
+        XDG_DATA_HOME="$XDG_DATA_HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME"
+    gnome-extensions prefs "$U"
+    sleep 3
+}
+
+# click X Y — left click at screen coordinates (as in a screenshot).
+click() {
+    ev "(async () => {
+        const Clutter = imports.gi.Clutter;
+        const wait = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { r(); return GLib.SOURCE_REMOVE; }));
+        const p = globalThis.__clipboardPanelTestPointer;
+        if (!p) throw new Error('no test pointer; run inputdevices first');
+        p.notify_absolute_motion(GLib.get_monotonic_time(), $1, $2);
+        await wait(150);
+        p.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.PRESSED);
+        await wait(80);
+        p.notify_button(GLib.get_monotonic_time(), Clutter.BUTTON_PRIMARY, Clutter.ButtonState.RELEASED);
+        await wait(500);
+        return 'ok';
+    })()"
+}
+
+# closeprefs — end the preferences process that owns the window in the
+# HEADLESS shell (PID as reported by that compositor), so the next openprefs
+# loads fresh code (GJS caches imported modules).
+closeprefs() {
+    local pid
+    pid="$(ev 'global.display.list_all_windows().find(w => w.get_wm_class() === "org.gnome.Shell.Extensions")?.get_pid() ?? 0' \
+        | sed -E "s/.*'([0-9]+)'.*/\1/")"
+    if [ -n "$pid" ] && [ "$pid" != 0 ]; then
+        kill "$pid" && echo "closed prefs process $pid"
+        sleep 1
+    fi
+}
+
+# inputdevices — create ONE virtual keyboard and ONE virtual pointer in the
+# headless shell and keep them for its whole life. The headless shell has no
+# real input devices, so if test devices came and went, apps would see the
+# keyboard/mouse disappear and lose focus. start.sh calls this once.
+inputdevices() {
+    ev "(() => {
+        const Clutter = imports.gi.Clutter;
+        const seat = Clutter.get_default_backend().get_default_seat();
+        globalThis.__clipboardPanelTestKeyboard ??= seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        globalThis.__clipboardPanelTestPointer ??= seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+        return 'ok';
+    })()"
+}

@@ -4,10 +4,11 @@ A private clipboard history for GNOME Shell, built into the date/notification
 panel. Press **Super + V** (or click the clock) to see what you copied
 recently; click an item to copy it again.
 
-> **Status:** Phase 4 of 6. Press **Super + V** (or click the clock): a
+> **Status:** Phase 5 of 6. Press **Super + V** (or click the clock): a
 > "Clipboard" column shows your recent copies with the newest one focused.
 > Press Enter (or click) to copy it again. Super + M still opens
-> notifications. Preferences arrive in Phase 5.
+> notifications. Settings: `gnome-extensions prefs clipboard-panel@ali-zafar-awan.github.io`
+> (or the Extensions app). Expiry and keyring storage arrive in Phase 6.
 
 - UUID: `clipboard-panel@ali-zafar-awan.github.io`
 - Supports: GNOME Shell 50 (ES-module extension format)
@@ -44,6 +45,8 @@ recently; click an item to copy it again.
 | `sanitize.js` | Safe one-line previews; error descriptions without content |
 | `accelerators.js` | Compares shortcut strings (`<Super>v` = `<super>V` = `<Mod4>v`) |
 | `keybinding.js` | Super+V: crash-safe takeover from GNOME's `toggle-message-tray` |
+| `prefs.js` | Preferences window (separate GTK4 process) |
+| `prefs/*.js` | Preferences pages and dialogs: shortcut editor, ignored-apps chooser |
 | `ui/clipboardSection.js` | The "Clipboard" column in the date menu |
 | `ui/clipboardItem.js` | One row: preview text and delete button |
 | `stylesheet.css` | Sizes and spacing only; colours come from the theme |
@@ -52,7 +55,7 @@ recently; click an item to copy it again.
 | `tools/nested-session.sh` | Development helper: safe nested GNOME Shell (window) |
 | `tools/headless/` | Development helper: scripted tests in a headless, isolated GNOME Shell |
 
-More modules arrive in later phases (prefs, expiry, storage).
+More modules arrive in Phase 6 (expiry, storage).
 
 ## Unit tests
 
@@ -85,11 +88,13 @@ glib-compile-schemas /run/media/ali-zafar-awan/Data/Clipboard/schemas/
 ## Automated tests in a headless shell
 
 No window, no effect on your desktop. Starts an isolated GNOME Shell in
-memory, runs every Phase 4 check (including real Super+V / Super+M key
-presses and a simulated crash) and prints PASS/FAIL:
+memory, runs the checks (real key presses and clicks from a virtual
+keyboard/mouse inside that shell, a simulated crash, the preferences
+window) and prints PASS/FAIL:
 
 ```bash
-bash tools/headless/test-phase4.sh
+bash tools/headless/test-phase4.sh   # Super+V takeover, menu keys, crash recovery
+bash tools/headless/test-phase5.sh   # preferences window, shortcut editor, ignored apps
 ```
 
 Screenshots of the menu are saved to `$XDG_RUNTIME_DIR/clipboard-panel-shots/`.

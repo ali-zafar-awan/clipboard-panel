@@ -71,7 +71,7 @@ pid="$(shellpid)"
 kill -9 "$pid"; sleep 2
 expect "G shell killed (no disable)" "$(shellpid)" ""
 expect_taken "G after crash"
-startshell; waitshell; sleep 1
+startshell; waitshell; inputdevices >/dev/null; sleep 1
 expect_taken "G after restart (backup reused, not overwritten)"
 gnome-extensions disable $U; sleep 1
 expect_restored "G disable after crash"

@@ -187,17 +187,52 @@ empty). Focusing a widget inside the open menu doesn't upset
 
 ### 2.5 Preferences (Phase 5)
 
-`Adw.PreferencesWindow` with pages/groups:
-- **General:** shortcut row (custom capture dialog with
-  `Gtk.EventControllerKey`, shows `Gtk.ShortcutLabel`; Backspace = disable,
-  Escape = cancel), private mode switch.
-- **Privacy:** ignored apps list (add via app chooser / text entry of
-  desktop ID, remove button), expiry (`Adw.SpinRow` minutes, 0 = off),
-  clear on lock.
-- **Limits:** max items, max text KiB, images switch + max image KiB (Phase 7).
-- **Storage:** persist switch (with a clear warning text), pinned-only
-  switch, "Delete saved history now" button.
-All bound with `settings.bind(...)`, so no manual sync code.
+As built: `prefs.js` (entry) + `prefs/generalPage.js`, `prefs/privacyPage.js`,
+`prefs/shortcutDialog.js`, `prefs/appChooserDialog.js`. GNOME hands us an
+`Adw.PreferencesWindow` (deprecated in Adw 1.9 but still what GNOME 50's
+host uses); we add `Adw.PreferencesPage`s. Separate GTK4 process; talks to
+the extension only through GSettings, so every control is live.
+
+- **General**
+  - *Keyboard:* "Open clipboard history" row (`Adw.ShortcutLabel`, shows
+    "Disabled" for `[]`) + reset button (visible only when the value differs
+    from the default). Activating the row opens the shortcut dialog.
+  - *Recording:* private mode `Adw.SwitchRow` (bound) + a description of
+    the privacy behaviour (memory only, cleared on lock, sensitive skipped).
+  - *Limits:* `Adw.SpinRow`s for max items (1–200) and max text KiB
+    (1–1024, step 10), ranges identical to the schema; bound.
+- **Privacy:** ignored apps group with an "Add…" header button; one row per
+  ID (app icon + name, ID as subtitle, or "Not installed"), trash button.
+  Rebuilt on `changed::ignored-apps`.
+- **Rows for later phases are added in those phases** (expiry, clear on
+  lock, storage: Phase 6; images: Phase 7), so no control ever does nothing.
+
+**Shortcut dialog** (`Adw.Dialog`):
+- Key listener: `Gtk.EventControllerKey` on the **dialog itself**, CAPTURE
+  phase. (libadwaita sends keys straight to an open dialog; a controller on
+  the window never sees them: verified in headless tests.)
+- Rules: Escape (no modifier) = cancel; Backspace = disable (`[]`);
+  modifier-only presses are ignored; a key needs Super/Ctrl/Alt unless it
+  is F1–F35; Shift+Tab is normalised to Tab; `Gtk.accelerator_name()`
+  produces e.g. `<Shift><Super>v`.
+- Conflicts: `findConflicts()` (pure, `accelerators.js`) against every
+  `as` key of `org.gnome.shell.keybindings`, `org.gnome.desktop.wm.keybindings`,
+  `org.gnome.mutter(.wayland).keybindings`, gsd `media-keys` and the user's
+  custom shortcuts (`toggle-message-tray` excluded: we take it over). On a
+  conflict the dialog shows the shortcut, "Already used by GNOME for
+  “<summary>”" and **Set Anyway** (Enter also accepts).
+- Choosing the default writes `reset()` (no stored copy).
+- **Inhibiting system shortcuts:** on map the dialog calls
+  `Gdk.Toplevel.inhibit_system_shortcuts()` on its window so keys the Shell
+  owns (Super+V itself) reach it; restored on close. GNOME asks the user
+  once ("Allow inhibiting shortcuts"); the answer is remembered in the
+  permission store. Only GNOME Settings is pre-allowed.
+
+**App chooser** (`Adw.Dialog`, replaces the deprecated
+`Gtk.AppChooserDialog`): search entry + boxed list of
+`Gio.AppInfo.get_all()` filtered by `should_show()` and not already
+ignored, sorted by name; filter on name + ID; click or Enter (first match)
+adds. App names/IDs are untrusted text: rows use `use_markup: false`.
 
 ### 2.6 Expiry (Phase 6)
 
@@ -240,3 +275,8 @@ when the setting changes. Timer removed when set to 0 and on destroy.
 | DD-10 | Accelerator comparison in a pure module (`accelerators.js`) | Exact string compare inside `keybinding.js` | GNOME's list may spell Super+V differently; pure = unit-tested (NFR-5) |
 | DD-11 | Restore with `reset()` when the original equals the default | Always `set_strv(original)` | Keeps the key "unset", so future default changes still apply |
 | DD-12 | Shortcut modes `NORMAL \| OVERVIEW \| POPUP`, `IGNORE_AUTOREPEAT` | `NONE` / no POPUP (earlier draft) | Matches GNOME's own binding; POPUP needed for "press again closes" (FR-8) |
+| DD-13 | Prefs show only settings that already work; later phases add their rows | All rows in Phase 5, some inert | A control that does nothing misleads the user |
+| DD-14 | Shortcut dialog inhibits system shortcuts while open | Temporarily disabling our binding via a settings flag | Standard GNOME mechanism (Settings uses it); lets the user re-pick Super+V; no extra schema key |
+| DD-15 | Warn on conflicts, allow "Set Anyway" | Refuse conflicting shortcuts | User may intend to replace a GNOME binding; we only inform |
+| DD-16 | Own app chooser dialog | `Gtk.AppChooserDialog` | Deprecated in GTK 4.22; ours is ~150 lines and searchable |
+| DD-17 | Key controller on the `Adw.Dialog`, not the window | Window-level controller | libadwaita routes keys directly to the open dialog |

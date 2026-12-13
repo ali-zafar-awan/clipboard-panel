@@ -80,6 +80,31 @@ export function withoutAccelerators(list, remove) {
 }
 
 /**
+ * Which other shortcuts already use `accel`? Used by the shortcut editor in
+ * the preferences to warn before taking a key combination another GNOME
+ * feature relies on.
+ *
+ * @param {unknown} accel - the shortcut the user just pressed, e.g. "<Super>v"
+ * @param {unknown} bindings - [{label: 'Switch applications', accels: ['<Super>Tab']}, …]
+ * @returns {string[]} labels of the bindings that use it (no duplicates, in order)
+ */
+export function findConflicts(accel, bindings) {
+    const target = normalizeAccelerator(accel);
+    if (target === null || !Array.isArray(bindings))
+        return [];
+
+    const labels = [];
+    for (const binding of bindings) {
+        if (!binding || !Array.isArray(binding.accels) || typeof binding.label !== 'string')
+            continue;
+        const used = binding.accels.some(a => normalizeAccelerator(a) === target);
+        if (used && !labels.includes(binding.label))
+            labels.push(binding.label);
+    }
+    return labels;
+}
+
+/**
  * True if both lists hold exactly the same strings in the same order.
  * Used to decide whether a saved value equals GNOME's default.
  *

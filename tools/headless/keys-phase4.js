@@ -16,8 +16,8 @@
     }));
     // A virtual keyboard in THIS (headless) compositor: key presses go through
     // Mutter's real keybinding handling, and never reach the real desktop.
-    const kb = Clutter.get_default_backend().get_default_seat()
-        .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+    // The shared test keyboard created by start.sh (see env.sh inputdevices).
+    const kb = globalThis.__clipboardPanelTestKeyboard;
     const press = async (...keys) => {
         for (const k of keys)
             kb.notify_keyval(GLib.get_monotonic_time(), k, Clutter.KeyState.PRESSED);

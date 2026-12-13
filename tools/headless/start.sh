@@ -62,5 +62,9 @@ for _ in $(seq 1 20); do [ -e "$SB/ready" ] && break; sleep 0.5; done
 source "$HERE/env.sh"
 startshell
 waitshell
+inputdevices >/dev/null
+# Hide notification banners ("unsafe mode", "screen lock disabled"): they
+# would cover the top of windows in screenshots.
+ev 'Main.messageTray.bannerBlocked = true' >/dev/null
 echo "Headless GNOME Shell ready (PID $(shellpid)). Log: $SB/shell.log"
 grep -E "$UUID|JS ERROR" "$SB/shell.log" || true

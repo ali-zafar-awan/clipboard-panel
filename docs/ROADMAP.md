@@ -11,9 +11,9 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 
 | | |
 |---|---|
-| **Current phase** | Phase 4 done and verified by automated headless tests (63/63, 2026-12-13); Phase 5 next |
-| **Next action** | Phase 5: `prefs.js` (Adw window, shortcut capture dialog). Self-test with `bash tools/headless/test-phase4.sh` + a new phase-5 script |
-| **Waiting on user** | Nothing. Deferred to final real-session test: lock/unlock (D-2), real Super+V/Super+M on the real desktop |
+| **Current phase** | Phase 5 done and verified by automated headless tests (31/31, 2026-12-13); Phase 6 next |
+| **Next action** | Phase 6: `expiry.js`, `storage.js` (libsecret), their prefs rows, remove lifecycle logs. Self-test with `tools/headless/` (note: the sandbox currently reaches the REAL keyring daemon via `GNOME_KEYRING_CONTROL`; isolate it before testing storage) |
+| **Waiting on user** | Nothing. Deferred to final real-session test: lock/unlock (D-2), real Super+V/Super+M, preferences on the real desktop (first shortcut edit shows GNOME's "Allow inhibiting shortcuts" prompt) |
 | Last updated | 2026-12-13 |
 
 ## Phase overview
@@ -24,7 +24,7 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 | 2 | Clipboard monitoring + in-memory history | Done |
 | 3 | UI: third column in the date menu | Done |
 | 4 | Super + V keybinding (crash-safe takeover) | Done (real-session check deferred) |
-| 5 | Preferences window (GTK4 + Adw) | Not started |
+| 5 | Preferences window (GTK4 + Adw) | Done (real-session check deferred) |
 | 6 | Security features + optional keyring persistence | Not started |
 | 7 | Nice to have: pin UI, search, images | Not started |
 | R | Release: EGO review readiness | Not started |
@@ -103,7 +103,7 @@ Checklist
 - [x] Fixed: private-mode button icon too large; `icon-size: 16px` (confirmed after disable/enable reloaded the stylesheet)
 - [x] Keyboard: arrows move between rows, Delete removes and focus moves on, Enter copies and closes, Escape closes (FR-7)
 - [x] Header 👁 toggle pauses recording and shows "Recording paused" (SEC-8)
-- [ ] Private-mode toggle in the header changes `private-mode` (and vice versa via gsettings)
+- [x] Private-mode toggle in the header changes `private-mode` (and vice versa via gsettings): header → recording paused verified by user (Phase 3); gsettings → header button verified headless (test-phase5, 2026-12-13)
 - [x] Copy back works: clicked `Hello world` row, Ctrl+V in nested editor pasted it (FR-3)
 - [x] Copy back of multi-line text (~5 KB, 4 lines) pastes all lines exactly
 - [x] Copy-back is re-recorded and moves the item to the top (dedupe, FR-6)
@@ -123,12 +123,12 @@ Deliverables
 - [x] `ClipboardSection.toggleMenu()` (open + focus newest row / close)
 - [x] `extension.js` step 6 (after the section; destroyed first); fallback `Main.panel.toggleCalendar()`
 - [x] README (status, files, recovery), ARCHITECTURE, DESIGN §2.4 + DD-10…12, CLAUDE.md pure-module list
-- [x] `tools/headless/` automated test harness + `test-phase4.sh` (63 checks)
+- [x] `tools/headless/` automated test harness + `test-phase4.sh` (64 checks)
 
-Checklist — verified 2026-12-13 by `bash tools/headless/test-phase4.sh`
+Checklist — verified 2026-12-13 by `bash tools/headless/test-phase4.sh` (64 checks; re-run green after the Phase 5 harness changes)
 (headless GNOME Shell 50.1, private bus, throwaway dconf; keys sent by a
 Clutter virtual keyboard *inside* that shell, so real Super+V/Super+M were
-exercised without touching the desktop). All 63 checks PASS.
+exercised without touching the desktop). All 64 checks PASS.
 - [x] `gjs -m tests/run.js` passes: 55/55
 - [x] Syntax check passes (`node --check` on `.mjs` copies of the 4 changed modules)
 - [x] Enums/methods exist in GNOME 50 typelibs: `Meta.KeyBindingFlags.IGNORE_AUTOREPEAT`, `Meta.KeyBindingAction.NONE`, `Shell.ActionMode.POPUP/NORMAL/OVERVIEW`, `Gio.Settings.get_default_value/reset`, `Meta.Display.add_keybinding`
@@ -147,19 +147,32 @@ exercised without touching the desktop). All 63 checks PASS.
 ## Phase 5 — Preferences window
 
 Deliverables
-- [ ] `prefs.js` (Adw), shortcut capture dialog, all user-facing keys bound
+- [x] `prefs.js` + `prefs/generalPage.js`, `prefs/privacyPage.js`, `prefs/shortcutDialog.js`, `prefs/appChooserDialog.js` (DESIGN §2.5)
+- [x] `findConflicts()` in `accelerators.js` + 3 unit tests (58/58)
+- [x] `tools/headless`: persistent virtual keyboard/pointer (`inputdevices`), `press`, `press_text`, `click`, `shot`, `openprefs`, `closeprefs`; `test-phase5.sh` (31 checks)
+- [x] Docs: DESIGN §2.5 + DD-13…17, ARCHITECTURE (prefs files, APIs), SRS FR-11 note, README, CLAUDE.md
 
-Checklist
-- [ ] `gnome-extensions prefs <uuid>` opens without warnings
-- [ ] Every setting in SRS §8 marked "visible" is present and takes effect live
-- [ ] Shortcut editor: set, disable (Backspace), cancel (Escape)
-- [ ] `prefs.js` imports no Shell-side modules (EGO)
+Checklist — verified 2026-12-13 by `bash tools/headless/test-phase5.sh`
+(preferences opened via `gnome-extensions prefs` in the headless shell and
+driven only by virtual keyboard/mouse; results read from GSettings/Shell).
+All 31 checks PASS, two consecutive runs.
+- [x] `gnome-extensions prefs <uuid>` opens; no JS ERROR / Gtk-CRITICAL / Adw-CRITICAL (only GNOME's own `Adw.PreferencesWindow::visible-page` slow-path warning)
+- [x] Every setting that works so far is present and live: shortcut, private mode (two-way with the panel toggle), max items (store follows live), max text KiB, ignored apps. Later settings get rows in Phases 6/7 (DD-13)
+- [x] Shortcut editor: set (Super+Shift+V, Super+Alt+C); capture Super+V while the Shell owns it (menu stays closed = shortcuts inhibited); conflict warning for Super+L ("Lock screen") + Enter/Set Anyway; Escape cancels; plain letter refused with hint; Backspace disables ("Disabled" shown); reset button; choosing the default leaves no stored value
+- [x] Opening the editor by click and by keyboard both work
+- [x] Extension reacts live: `toggle-message-tray` gets Super+V back / loses it as the shortcut changes
+- [x] Ignored apps: list shows icon+name / "Not installed"; trash removes one; Add… chooser search + Enter adds; a copy made while the ignored app is focused is NOT recorded, and is recorded again after removal (SEC-4)
+- [x] `prefs.js` / `prefs/*` import no Shell-side modules (grep: only Adw/Gtk/Gdk/Gio/GObject, the prefs base class, pure `accelerators.js`)
+- [x] Phase 4 suite still 64/64; unit tests 58/58
+- [ ] Real session: open prefs from the Extensions app, change the shortcut (expect GNOME's one-time "Allow inhibiting shortcuts"), dark style looks right
 
 ## Phase 6 — Security features + persistence
 
 Deliverables
 - [ ] `expiry.js`; private-mode toggle wired everywhere; ignored apps verified
 - [ ] `storage.js` (libsecret) per DESIGN §2.7
+- [ ] Prefs rows: expiry (`Adw.SpinRow`, 0 = off), clear on lock, persistence switch + warning, pinned-only, "Delete saved history now" (DD-13)
+- [ ] Headless sandbox: isolate the keyring (it currently finds the real daemon via `GNOME_KEYRING_CONTROL`) before any storage test
 - [ ] Remove Phase 1 lifecycle `console.log` lines
 - [ ] Final security checklist + recovery guide in README
 
@@ -176,7 +189,7 @@ Checklist
 
 - [ ] Pin/unpin button and keyboard shortcut (FR-12)
 - [ ] Search/filter entry (FR-13)
-- [ ] Images with thumbnails behind `images-enabled` (FR-14)
+- [ ] Images with thumbnails behind `images-enabled` (FR-14) + prefs rows (images switch, max image KiB)
 
 ## Release — EGO readiness
 

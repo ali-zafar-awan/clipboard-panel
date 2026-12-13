@@ -242,7 +242,8 @@ Checklist (rules read from gjs.guide review guidelines, 2026-12-13)
 - [ ] Default shortcut rule: knowingly NOT followed (D-5)
 - [x] User installed the zip on the real desktop (link removed); works after reboot (2026-12-13)
 - [x] Public-facing files in `public/` (README with install/privacy/settings, CHANGELOG, screenshot); release steps in `docs/RELEASING.md`
-- [ ] Repos split: this one renamed `clipboard-panel-dev` + private; new public `clipboard-panel` with `public/` files + LICENSE
+- [x] One repo, two branches (docs/RELEASING.md): local-only `dev` (everything; push guards), public `main` in worktree `../clipboard-panel-release` (README, CHANGELOG, screenshot, LICENSE)
+- [ ] Force-push `main` to GitHub (replaces the public history that contains the source)
 - [ ] GitHub release v0.1.0 with the zip
 - [ ] User can explain every module (walk-through) before EGO upload
 - [ ] Tested on a clean user account

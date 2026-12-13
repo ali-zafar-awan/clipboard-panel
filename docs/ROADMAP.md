@@ -12,7 +12,7 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 | | |
 |---|---|
 | **Current phase** | All phases (1–7) done. Headless tests green; user's real-desktop checklist passed 2026-12-13 (screen lock not testable: LightDM, see below) |
-| **Next action** | User: install the zip on the real desktop, publish GitHub release v0.1.0. Later: code walk-through, then EGO upload |
+| **Next action** | v0.1.0 released on GitHub. Later: code walk-through, then EGO upload. New releases: docs/RELEASING.md |
 | **Waiting on user** | Nothing. Optional: real lock/unlock (D-2) if the user ever switches to GDM (this machine uses LightDM; GNOME Shell 50 locks only under GDM, Super+L does nothing with or without the extension). Lock clearing is covered by the headless tests |
 | Last updated | 2026-12-13 |
 
@@ -27,7 +27,7 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 | 5 | Preferences window (GTK4 + Adw) | Done and verified (real session 2026-12-13) |
 | 6 | Security features + optional keyring persistence | Done and verified (real session 2026-12-13) |
 | 7 | Nice to have: pin UI, search, images | Done and verified (real session 2026-12-13) |
-| R | Release: EGO review readiness | Not started |
+| R | Release: EGO review readiness | GitHub v0.1.0 released; EGO pending |
 
 Every phase ends with: complete files (no placeholders), exact commands to
 install/compile/test/view logs, a short explanation of new GNOME concepts,
@@ -243,8 +243,8 @@ Checklist (rules read from gjs.guide review guidelines, 2026-12-13)
 - [x] User installed the zip on the real desktop (link removed); works after reboot (2026-12-13)
 - [x] Public-facing files in `public/` (README with install/privacy/settings, CHANGELOG, screenshot); release steps in `docs/RELEASING.md`
 - [x] One repo, two branches (docs/RELEASING.md): local-only `dev` (everything; push guards), public `main` in worktree `../clipboard-panel-release` (README, CHANGELOG, screenshot, LICENSE)
-- [ ] Force-push `main` to GitHub (replaces the public history that contains the source)
-- [ ] GitHub release v0.1.0 with the zip
+- [x] Force-pushed `main`: GitHub shows only README, CHANGELOG, screenshot, LICENSE; one commit; only contributor is the user (2026-12-13)
+- [x] GitHub release v0.1.0 with the zip (published 2026-12-13)
 - [ ] User can explain every module (walk-through) before EGO upload
 - [ ] Tested on a clean user account
 - [ ] Upload to extensions.gnome.org (user's account)

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!--
+  Every setting the extension has, in one place.
+  The full set is declared now so the schema doesn't change shape between
+  phases; keys are wired up in the phase noted next to them.
+
+  After editing this file, recompile it:
+    glib-compile-schemas schemas/
+-->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.clipboard-panel"
+          path="/org/gnome/shell/extensions/clipboard-panel/">
+
+    <!-- ===== Keyboard (Phase 4) ===== -->
+
+    <key name="toggle-shortcut" type="as">
+      <default><![CDATA[['<Super>v']]]></default>
+      <summary>Shortcut that opens the clipboard history</summary>
+      <description>Accelerators that open the date menu with the clipboard list focused.</description>
+    </key>
+
+    <!-- Internal: crash-safe backup of GNOME's own toggle-message-tray
+         value, taken before we remove our shortcut from it. Restored and
+         cleared on disable(). Not shown in preferences. -->
+    <key name="saved-message-tray-binding" type="as">
+      <default>[]</default>
+      <summary>Internal: original toggle-message-tray value</summary>
+    </key>
+    <key name="message-tray-binding-saved" type="b">
+      <default>false</default>
+      <summary>Internal: whether saved-message-tray-binding holds a value to restore</summary>
+      <description>Needed because the original value could legitimately be an empty list.</description>
+    </key>
+
+    <!-- ===== Recording (Phases 2 and 6) ===== -->
+
+    <key name="private-mode" type="b">
+      <default>false</default>
+      <summary>Private mode</summary>
+      <description>While on, nothing new is recorded.</description>
+    </key>
+
+    <key name="ignored-apps" type="as">
+      <default>[]</default>
+      <summary>Ignored applications</summary>
+      <description>Desktop file IDs (for example "org.keepassxc.KeePassXC.desktop"). Copies made while one of these apps is focused are not recorded.</description>
+    </key>
+
+    <!-- ===== Limits (Phase 2) ===== -->
+
+    <key name="max-items" type="i">
+      <range min="1" max="200"/>
+      <default>25</default>
+      <summary>Maximum number of items</summary>
+    </key>
+
+    <key name="max-text-kib" type="i">
+      <range min="1" max="1024"/>
+      <default>100</default>
+      <summary>Maximum text size per item, in KiB</summary>
+      <description>Larger copies are ignored entirely, not truncated.</description>
+    </key>
+
+    <key name="images-enabled" type="b">
+      <default>false</default>
+      <summary>Record images</summary>
+    </key>
+
+    <key name="max-image-kib" type="i">
+      <range min="64" max="8192"/>
+      <default>2048</default>
+      <summary>Maximum image size per item, in KiB</summary>
+    </key>
+
+    <!-- ===== Expiry (Phase 6) ===== -->
+
+    <key name="expiry-minutes" type="i">
+      <range min="0" max="43200"/>
+      <default>0</default>
+      <summary>Delete unpinned items older than this many minutes</summary>
+      <description>0 means items never expire by age. Maximum is 30 days.</description>
+    </key>
+
+    <key name="clear-on-lock" type="b">
+      <default>true</default>
+      <summary>Clear unpinned items when the screen locks</summary>
+      <description>In-memory history is always cleared on lock. This setting also controls whether unpinned items are removed from the saved copy when persistence is on.</description>
+    </key>
+
+    <!-- ===== Persistence (Phase 6) — off by default ===== -->
+
+    <key name="persist-history" type="b">
+      <default>false</default>
+      <summary>Save history in the GNOME Keyring</summary>
+      <description>Off by default. When on, history is stored as an encrypted item in your login keyring. Images are never saved.</description>
+    </key>
+
+    <key name="persist-pinned-only" type="b">
+      <default>true</default>
+      <summary>Save only pinned items</summary>
+    </key>
+
+  </schema>
+</schemalist>

@@ -1,0 +1,9 @@
+{
+  "uuid": "clipboard-panel@ali-zafar-awan.github.io",
+  "name": "Clipboard Panel",
+  "description": "Private, keyboard-friendly clipboard history inside the date and notification panel. Press Super+V to open it.\n\nHistory is kept in memory only by default and is cleared when the screen locks. Content marked sensitive by password managers is never recorded.",
+  "shell-version": ["50"],
+  "settings-schema": "org.gnome.shell.extensions.clipboard-panel",
+  "url": "https://github.com/ali-zafar-awan/clipboard-panel",
+  "version-name": "0.1.0"
+}

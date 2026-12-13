@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
 // mimeTypes.js — decide, from the MIME types a clipboard owner offers:
-//   1. whether the content is marked "sensitive" (don't record it), and
-//   2. which text format to request.
+//   1. whether the content is marked "sensitive" (don't record it),
+//   2. which text format to request, and
+//   3. which image format to request (only if images are enabled).
 //
 // Concept: a clipboard owner doesn't hand over data up front. It advertises
 // a list of formats (MIME types) and sends bytes only when someone asks for
@@ -32,6 +33,15 @@ export const TEXT_MIME_TYPES = Object.freeze([
     'text/plain;charset=utf-8',
     'UTF8_STRING',
     'text/plain',
+]);
+
+/**
+ * Image formats we record (FR-14). PNG only: it is what screenshots and
+ * browsers offer, and its size can be checked from the header (images.js)
+ * before anything is decoded.
+ */
+export const IMAGE_MIME_TYPES = Object.freeze([
+    'image/png',
 ]);
 
 const SENSITIVE_LOWER = new Set(SENSITIVE_MIME_TYPES.map(t => t.toLowerCase()));
@@ -69,4 +79,15 @@ export function pickTextMimetype(offered) {
             return match;
     }
     return null;
+}
+
+/**
+ * @param {string[]|null} offered - formats advertised by the clipboard owner
+ * @returns {string|null} the offered image format string to request, or null
+ */
+export function pickImageMimetype(offered) {
+    if (!Array.isArray(offered))
+        return null;
+    const wanted = new Set(IMAGE_MIME_TYPES);
+    return offered.find(t => typeof t === 'string' && wanted.has(t.toLowerCase())) ?? null;
 }

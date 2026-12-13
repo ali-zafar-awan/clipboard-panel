@@ -39,9 +39,11 @@ is why this cannot be a separate app.
 | `historyStore.js` | In-memory list: add/dedupe/pin/remove/clear/max/expiry, change listeners | **none (pure)** | 2 |
 | `accelerators.js` | Compare shortcut strings (aliases, case, modifier order); remove ours from a list; find conflicts | **none (pure)** | 4–5 |
 | `historyCodec.js` | History ⇄ saved JSON: save limits (25 items, 256 KiB), strict validation on load | **none (pure)** | 6 |
+| `images.js` | PNG header check (size limits before decoding), image row label | **none (pure)** | 7 |
 | `clipboardMonitor.js` | Listens to `Meta.Selection`, applies filters, reads text with a byte cap | Shell | 2 |
 | `ui/clipboardSection.js` | The third column: header, private toggle, Clear all, list, empty state, keyboard handling | Shell | 3 |
-| `ui/clipboardItem.js` | One row: preview label, (pin), delete | Shell | 3 |
+| `ui/clipboardItem.js` | One row: preview label or thumbnail, pin, delete; Ctrl+P, type-to-search | Shell | 3, 7 |
+| `ui/thumbnails.js` | `ThumbnailCache`: async PNG decode (GdkPixbuf/glycin) → `St.ImageContent`, cached by hash | Shell | 7 |
 | `keybinding.js` | `ShortcutTakeover`: crash-safe takeover of Super+V from `toggle-message-tray`; registers our binding; calls back `onActivate` | Shell | 4 |
 | `prefs.js` | Entry: builds the preferences window from the pages below | GTK/Adw only | 5 |
 | `prefs/generalPage.js` | Shortcut row, private mode, limits | GTK/Adw only | 5 |
@@ -60,7 +62,9 @@ is why this cannot be a separate app.
 ```
 extension.js ──► clipboardMonitor.js ──► mimeTypes.js, sanitize.js
             ──► historyStore.js ───────► sanitize.js
-            ──► ui/clipboardSection.js ─► ui/clipboardItem.js ─► sanitize.js
+            (clipboardMonitor.js also ──► images.js)
+            ──► ui/clipboardSection.js ─► ui/clipboardItem.js ─► sanitize.js, images.js
+                                      └─► ui/thumbnails.js, historyStore.js (filterItems)
             ──► keybinding.js ─────────► accelerators.js
             ──► expiry.js
             ──► storage.js ────────────► historyCodec.js, sanitize.js
@@ -132,6 +136,12 @@ cycle can run many times in one session (NFR-1).
 | `Secret.Service.open(Secret.Service.$gtype, null, OPEN_SESSION)` — a **private** connection, not the shared `Secret.Service.get()` | libsecret 0.21 (`gi://Secret`, imported dynamically) | storage (Phase 6): a shared connection keeps a dead session after a keyring daemon restart ("The session wrapping the secret does not exist"), so ours is dropped after a failure and retried once |
 | `service.search(schema, attrs, ALL \| LOAD_SECRETS)`, `item.get_locked()`, `item.get_secret().get_text()` | | load **without** an unlock prompt; locked = failure, never "empty" |
 | `service.store(schema, attrs, Secret.COLLECTION_DEFAULT, label, Secret.Value.new(json, -1, 'text/plain'))`, `service.clear(schema, attrs)` | | save / delete |
+| `St.Clipboard.set_content(CLIPBOARD, mimetype, GLib.Bytes)` | St | copy an image back (Phase 7). **Not** `get_content()` from JS: crashes the Shell (GBytes ownership) |
+| `GdkPixbuf.Pixbuf.new_from_stream_at_scale_async` / `new_from_stream_finish`, `add_alpha`, `read_pixel_bytes` | gdk-pixbuf 2.44 (PNG decoded by glycin, sandboxed) | thumbnails (Phase 7) |
+| `St.ImageContent.new_with_preferred_size`, `set_bytes(coglContext, bytes, Cogl.PixelFormat.RGBA_8888, w, h, rowstride)`, `global.stage.context.get_backend().get_cogl_context()` | as in `screenshot.js` | thumbnails (Phase 7) |
+| `St.Entry{primary_icon, secondary_icon}`, `secondary-icon-clicked`, `clutter_text` `text-changed` / `key-press-event` | | search box (Phase 7) |
+| `PopupMenu` `open-state-changed` | | reset search on close (Phase 7) |
+| `GLib.compute_checksum_for_bytes(SHA256, bytes)`, `GLib.Bytes.new_from_bytes(bytes, 0, 24)` | | image dedupe key, header check without copying the image |
 | `Main.sessionMode.pushMode('unlock-dialog')` / `popMode` | what `screenShield.js` does on lock/unlock | headless tests simulate a lock exactly like GNOME |
 | `Main.extensionManager.lookup(uuid).stateObj` | extension instance | debugging in Looking Glass |
 
@@ -174,6 +184,6 @@ IDs are not persisted; they're reassigned on load.
 | Level | What | How |
 |---|---|---|
 | Unit | `historyStore`, `sanitize`, `mimeTypes`, `accelerators` | `gjs -m tests/run.js` (no Shell needed) |
-| Integration (automated) | keybinding, UI keyboard flow, enable/disable, crash recovery (`test-phase4.sh`); preferences window driven by keyboard/mouse (`test-phase5.sh`); expiry, keyring storage, lock/unlock, locked keyring, daemon restart, security greps (`test-phase6.sh`, own throwaway keyring daemon) | `bash tools/headless/test-phaseN.sh`: headless Shell, private bus, throwaway dconf, test-only `unsafe-helper` extension so `org.gnome.Shell.Eval` works; keys via a Clutter virtual keyboard inside that shell; screenshots via `Shell.Screenshot` |
+| Integration (automated) | keybinding, UI keyboard flow, enable/disable, crash recovery (`test-phase4.sh`); preferences window driven by keyboard/mouse (`test-phase5.sh`); expiry, keyring storage, lock/unlock, locked keyring, daemon restart, security greps (`test-phase6.sh`, own throwaway keyring daemon); pin, search, images incl. decompression bomb and copy-back (`test-phase7.sh`) | `bash tools/headless/test-phaseN.sh`: headless Shell, private bus, throwaway dconf, test-only `unsafe-helper` extension so `org.gnome.Shell.Eval` works; keys via a Clutter virtual keyboard inside that shell; screenshots via `Shell.Screenshot` |
 | Integration (manual) | look and feel, real apps | `bash tools/nested-session.sh` (devkit + throwaway dconf), Looking Glass (`Alt+F2`, `lg`) |
 | Real session | final check | after nested checks pass; watch `journalctl -f -o cat /usr/bin/gnome-shell` |

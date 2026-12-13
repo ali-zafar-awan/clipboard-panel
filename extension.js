@@ -24,7 +24,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ClipboardMonitor} from './clipboardMonitor.js';
 import {Expiry} from './expiry.js';
-import {HistoryStore} from './historyStore.js';
+import {HistoryStore, ItemKind} from './historyStore.js';
 import {ShortcutTakeover} from './keybinding.js';
 import {HistoryStorage} from './storage.js';
 import {ClipboardSection} from './ui/clipboardSection.js';
@@ -45,6 +45,11 @@ export default class ClipboardPanelExtension extends Extension {
         this._settingsHandlerIds = [
             this._settings.connect('changed::max-items',
                 () => this._store.setMaxItems(this._settings.get_int('max-items'))),
+            // Turning images off also forgets the images already recorded.
+            this._settings.connect('changed::images-enabled', () => {
+                if (!this._settings.get_boolean('images-enabled'))
+                    this._store.removeKind(ItemKind.IMAGE);
+            }),
         ];
 
         // 4. Expiry (SEC-6): drop unpinned items older than expiry-minutes.
@@ -64,6 +69,7 @@ export default class ClipboardPanelExtension extends Extension {
         this._monitor = new ClipboardMonitor({
             settings: this._settings,
             onText: text => this._store.addText(text),
+            onImage: image => this._store.addImage(image),
         });
         this._monitor.start();
 

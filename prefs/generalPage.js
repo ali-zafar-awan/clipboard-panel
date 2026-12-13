@@ -33,6 +33,7 @@ export const GeneralPage = GObject.registerClass({
         this.add(this._buildShortcutGroup());
         this.add(this._buildRecordingGroup());
         this.add(this._buildLimitsGroup());
+        this.add(this._buildImagesGroup());
 
         this._shortcutChangedId = settings.connect(`changed::${SHORTCUT_KEY}`,
             () => this._syncShortcut());
@@ -109,6 +110,30 @@ export const GeneralPage = GObject.registerClass({
         });
         this._settings.bind('max-text-kib', maxText, 'value', Gio.SettingsBindFlags.DEFAULT);
         group.add(maxText);
+
+        return group;
+    }
+
+    _buildImagesGroup() {
+        const group = new Adw.PreferencesGroup({
+            title: 'Images',
+            description: 'PNG images only (screenshots, images copied from a browser). ' +
+                'Kept in memory, never saved to the keyring. Turning this off also ' +
+                'removes the images already recorded.',
+        });
+
+        const enabled = new Adw.SwitchRow({title: 'Record images'});
+        this._settings.bind('images-enabled', enabled, 'active', Gio.SettingsBindFlags.DEFAULT);
+        group.add(enabled);
+
+        const maxImage = Adw.SpinRow.new_with_range(64, 8192, 64); // schema range
+        maxImage.set({
+            title: 'Maximum image size (KiB)',
+            subtitle: 'Larger images are not recorded at all',
+        });
+        this._settings.bind('max-image-kib', maxImage, 'value', Gio.SettingsBindFlags.DEFAULT);
+        this._settings.bind('images-enabled', maxImage, 'sensitive', Gio.SettingsBindFlags.GET);
+        group.add(maxImage);
 
         return group;
     }

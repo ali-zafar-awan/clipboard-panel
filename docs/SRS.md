@@ -104,7 +104,7 @@ These were asked and answered; don't change them without asking again.
 | SEC-6 | Auto-expire unpinned items older than `expiry-minutes` (0 = off). | `historyStore.removeOlderThan` + timer | 6 |
 | SEC-7 | Clear on lock: in-memory history always (D-2); `clear-on-lock` also applies to the saved copy. | Disable on lock | 2, 6 |
 | SEC-8 | Private mode (`private-mode`) pauses recording; toggle in the section and in prefs. | Monitor check; UI toggle | 2, 3, 5 |
-| SEC-9 | Limits: `max-items` (default 25, 1–200), `max-text-kib` (default 100), images off by default and `max-image-kib`. Oversized copies are dropped entirely, and memory use is bounded **while reading**. | `transfer_async` with size cap | 2 |
+| SEC-9 | Limits: `max-items` (default 25, 1–200), `max-text-kib` (default 100), images off by default and `max-image-kib`. Oversized copies are dropped entirely, and memory use is bounded **while reading**. Images: PNG only, at most 16384 px per side / 64 MP (checked from the header before decoding), all images together ≤ 32 MiB. | `transfer_async` with size cap; `images.js`; store image budget | 2, 7 |
 | SEC-10 | Safe display: plain text only (`St.Label` text, markup never enabled); previews collapse whitespace, strip control/bidi/invisible characters, truncate to 200 code points. | `sanitize.js` | 2, 3 |
 | SEC-11 | Never record while locked. | Disabled on lock (D-2) + `Main.sessionMode.isLocked` check | 2 |
 | SEC-12 | One-click "Clear all" and single delete. | FR-4, FR-5 | 3 |

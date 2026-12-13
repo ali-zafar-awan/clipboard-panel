@@ -4,10 +4,11 @@ A private clipboard history for GNOME Shell, built into the date/notification
 panel. Press **Super + V** (or click the clock) to see what you copied
 recently; click an item to copy it again.
 
-> **Status:** Phase 6 of 6 done (core complete; Phase 7 = extras such as
-> pinning, search and images). Press **Super + V** (or click the clock): a
-> "Clipboard" column shows your recent copies with the newest one focused.
-> Press Enter (or click) to copy it again. Super + M still opens
+> **Status:** all phases (1–7) done; next is the release checklist. Press
+> **Super + V** (or click the clock): a "Clipboard" column shows your recent
+> copies with the newest one focused. Press Enter (or click) to copy it
+> again; Ctrl+P (or the pin button) pins it; just start typing to search.
+> Images (PNG, off by default) appear as thumbnails. Super + M still opens
 > notifications. Settings: `gnome-extensions prefs clipboard-panel@ali-zafar-awan.github.io`
 > (or the Extensions app): shortcut, private mode, limits, ignored apps,
 > automatic deletion, and optional saving in the GNOME keyring.
@@ -38,6 +39,9 @@ recently; click an item to copy it again.
   on, it is encrypted with your login password; turning it off deletes it.
   The extension never asks you to unlock the keyring: if it's locked, it
   simply doesn't save.
+- Images are off by default; when on: PNG only, size checked before
+  decoding, decoded in GNOME's sandboxed image loader, at most 32 MiB in
+  memory, never saved.
 
 ### Security checklist (verified by `tools/headless/test-phase6.sh`)
 
@@ -63,6 +67,7 @@ recently; click an item to copy it again.
 | `clipboardMonitor.js` | Watches the clipboard (event-driven), filters, reads text with a size cap |
 | `historyStore.js` | In-memory history: dedupe, pin, delete, clear, max size, expiry, merge saved items |
 | `historyCodec.js` | History ⇄ saved JSON, with limits and strict checks |
+| `images.js` | Checks a PNG's size from its header before anything decodes it |
 | `expiry.js` | Deletes items older than `expiry-minutes` (checked once a minute) |
 | `storage.js` | Optional saved copy in the GNOME login keyring (libsecret) |
 | `mimeTypes.js` | Detects password-manager hints; picks the text format |
@@ -72,7 +77,8 @@ recently; click an item to copy it again.
 | `prefs.js` | Preferences window (separate GTK4 process) |
 | `prefs/*.js` | Preferences pages and dialogs: shortcut editor, ignored apps, expiry, saved history |
 | `ui/clipboardSection.js` | The "Clipboard" column in the date menu |
-| `ui/clipboardItem.js` | One row: preview text and delete button |
+| `ui/clipboardItem.js` | One row: preview text or thumbnail, pin and delete buttons |
+| `ui/thumbnails.js` | Image previews (decoded in GNOME's sandboxed image loader), cached |
 | `stylesheet.css` | Sizes and spacing only; colours come from the theme |
 | `schemas/*.gschema.xml` | Every setting, with types, ranges and defaults |
 | `tests/` | Unit tests for the pure modules |
@@ -120,6 +126,7 @@ window) and prints PASS/FAIL:
 bash tools/headless/test-phase4.sh   # Super+V takeover, menu keys, crash recovery
 bash tools/headless/test-phase5.sh   # preferences window, shortcut editor, ignored apps
 bash tools/headless/test-phase6.sh   # expiry, keyring saving, lock/unlock, security greps (~2 min)
+bash tools/headless/test-phase7.sh   # pin, search, images
 ```
 
 The sandbox starts its **own** throwaway keyring daemon (password

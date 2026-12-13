@@ -15,8 +15,12 @@
 //   3. Is private mode on?               -> don't record
 //   4. Is the focused app ignored?       -> don't record
 //   5. Is it marked sensitive (password managers)? -> don't record
-//   6. Is there a text format we accept?
-//   7. Read at most max-text-kib + 1 bytes. Got more? -> too big, drop it.
+//   6. Is there a text format we accept? Otherwise, if images are enabled,
+//      is there a PNG?
+//   7. Read at most max-text-kib (or max-image-kib) + 1 bytes. Got more?
+//      -> too big, drop it.
+//   8. Images only: check the PNG header (size limits) before anyone
+//      decodes it; see images.js.
 //
 // Why Meta.Selection.transfer_async and not St.Clipboard.get_text?
 // get_text() always reads the WHOLE clipboard into memory before we could
@@ -32,7 +36,8 @@ import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {hasSensitiveHint, pickTextMimetype} from './mimeTypes.js';
+import {pngInfo} from './images.js';
+import {hasSensitiveHint, pickImageMimetype, pickTextMimetype} from './mimeTypes.js';
 import {describeError} from './sanitize.js';
 
 const KIB = 1024;
@@ -44,6 +49,7 @@ const TRANSFER_TIMEOUT_SECONDS = 5;
 export class ClipboardMonitor {
     #settings;
     #onText;
+    #onImage;
     #selection = null;
     #ownerChangedId = 0;
     #cancellable = null;
@@ -56,10 +62,13 @@ export class ClipboardMonitor {
      * @param {object} params
      * @param {Gio.Settings} params.settings - the extension's settings
      * @param {(text: string) => void} params.onText - called with new text
+     * @param {(image: object) => void} [params.onImage] - called with a new
+     *   image: {data: GLib.Bytes, mimeType, hash, width, height, size}
      */
-    constructor({settings, onText}) {
+    constructor({settings, onText, onImage = () => {}}) {
         this.#settings = settings;
         this.#onText = onText;
+        this.#onImage = onImage;
     }
 
     /** Start listening. Safe to call once; later calls do nothing. */
@@ -80,6 +89,7 @@ export class ClipboardMonitor {
         this.#selection = null;
         this.#settings = null;
         this.#onText = null;
+        this.#onImage = null;
     }
 
     #onOwnerChanged(selectionType, source) {
@@ -97,11 +107,20 @@ export class ClipboardMonitor {
         if (hasSensitiveHint(offered))
             return;
 
-        const mimetype = pickTextMimetype(offered);
-        if (!mimetype)
-            return; // not text; image support comes in a later phase
+        const textType = pickTextMimetype(offered);
+        if (textType) {
+            this.#read(textType, this.#settings.get_int('max-text-kib') * KIB,
+                bytes => this.#handleText(bytes));
+            return;
+        }
 
-        this.#readText(mimetype);
+        if (!this.#settings.get_boolean('images-enabled'))
+            return;
+        const imageType = pickImageMimetype(offered);
+        if (imageType) {
+            this.#read(imageType, this.#settings.get_int('max-image-kib') * KIB,
+                bytes => this.#handleImage(bytes));
+        }
     }
 
     #shouldRecord() {
@@ -132,8 +151,9 @@ export class ClipboardMonitor {
         return Boolean(appId) && ignored.includes(appId);
     }
 
-    #readText(mimetype) {
-        const maxBytes = this.#settings.get_int('max-text-kib') * KIB;
+    // Read the clipboard in one format, at most maxBytes; then call handle()
+    // with the bytes, unless the read was cancelled, failed or was too big.
+    #read(mimetype, maxBytes, handle) {
         const cancellable = new Gio.Cancellable();
         const output = Gio.MemoryOutputStream.new_resizable();
 
@@ -152,10 +172,10 @@ export class ClipboardMonitor {
             maxBytes + 1,
             output,
             cancellable,
-            (selection, result) => this.#onTransferDone(selection, result, output, cancellable, maxBytes));
+            (selection, result) => this.#onTransferDone(selection, result, output, cancellable, maxBytes, handle));
     }
 
-    #onTransferDone(selection, result, output, cancellable, maxBytes) {
+    #onTransferDone(selection, result, output, cancellable, maxBytes, handle) {
         let bytes = null;
         try {
             selection.transfer_finish(result);
@@ -179,6 +199,10 @@ export class ClipboardMonitor {
         if (size === 0 || size > maxBytes)
             return; // empty, or larger than the limit: not recorded at all
 
+        handle(bytes);
+    }
+
+    #handleText(bytes) {
         let text;
         try {
             text = this.#decoder.decode(bytes.toArray());
@@ -192,6 +216,24 @@ export class ClipboardMonitor {
             return;
 
         this.#onText(text);
+    }
+
+    #handleImage(bytes) {
+        const size = bytes.get_size();
+        // Only the 24-byte header is copied into JS for the check.
+        const header = GLib.Bytes.new_from_bytes(bytes, 0, Math.min(size, 24)).toArray();
+        const info = pngInfo(header);
+        if (!info)
+            return; // not a PNG we accept (broken, or too many pixels)
+
+        this.#onImage({
+            data: bytes,
+            mimeType: 'image/png',
+            hash: GLib.compute_checksum_for_bytes(GLib.ChecksumType.SHA256, bytes),
+            width: info.width,
+            height: info.height,
+            size,
+        });
     }
 
     #cancelPendingRead() {

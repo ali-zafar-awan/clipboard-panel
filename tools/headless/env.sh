@@ -191,6 +191,33 @@ click() {
     })()"
 }
 
+# scroll X Y STEPS — mouse wheel at X,Y (positive STEPS = down).
+scroll() {
+    ev "(async () => {
+        const Clutter = imports.gi.Clutter;
+        const wait = ms => new Promise(r => GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => { r(); return GLib.SOURCE_REMOVE; }));
+        const p = globalThis.__clipboardPanelTestPointer;
+        p.notify_absolute_motion(GLib.get_monotonic_time(), $1, $2);
+        await wait(150);
+        const dir = $3 > 0 ? Clutter.ScrollDirection.DOWN : Clutter.ScrollDirection.UP;
+        for (let i = 0; i < Math.abs($3); i++) {
+            p.notify_discrete_scroll(GLib.get_monotonic_time(), dir, Clutter.ScrollSource.WHEEL);
+            await wait(60);
+        }
+        await wait(400);
+        return 'ok';
+    })()"
+}
+
+# clickactor 'JS expression giving a Shell actor' — click its centre.
+clickactor() {
+    local pos
+    pos="$(ev "(() => { const a = $1; const [x, y] = a.get_transformed_position(); return Math.round(x + a.width / 2) + ' ' + Math.round(y + a.height / 2); })()" |
+        sed -E "s/^\(true, '\"(.*)\"'\)$/\1/")"
+    # shellcheck disable=SC2086
+    click $pos
+}
+
 # closeprefs — end the preferences process that owns the window in the
 # HEADLESS shell (PID as reported by that compositor), so the next openprefs
 # loads fresh code (GJS caches imported modules).

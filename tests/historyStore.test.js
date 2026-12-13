@@ -2,7 +2,7 @@
 //
 // Unit tests for historyStore.js (FR-2, FR-6, FR-12 store side, SEC-6, SEC-9).
 
-import {HistoryStore, ItemKind} from '../historyStore.js';
+import {filterItems, HistoryStore, ItemKind} from '../historyStore.js';
 import {test, assert, assertEqual, assertThrows} from './harness.js';
 
 // A controllable clock: tests move time forward explicitly.
@@ -283,4 +283,87 @@ test('store: importItems respects maxItems and notifies once', () => {
     assertEqual(calls, 1);
     store.importItems([]);
     assertEqual(calls, 1); // nothing changed, no notification
+});
+
+const img = (hash, size = 100, extra = {}) =>
+    ({data: {fake: hash}, mimeType: 'image/png', hash, width: 4, height: 3, size, ...extra});
+
+test('store: addImage stores an image item', () => {
+    const store = new HistoryStore();
+    const item = store.addImage(img('h1'));
+    assertEqual(item.kind, ItemKind.IMAGE);
+    assertEqual([item.width, item.height, item.size, item.pinned], [4, 3, 100, false]);
+    assertEqual(store.items[0].data, item.data);
+});
+
+test('store: the same image copied again moves to the top (dedupe by hash)', () => {
+    const store = new HistoryStore();
+    const first = store.addImage(img('h1'));
+    store.addText('text');
+    const again = store.addImage(img('h1'));
+    assertEqual(store.length, 2);
+    assertEqual(again.id, first.id);
+    assertEqual(store.items[0].id, first.id);
+});
+
+test('store: addImage rejects incomplete input', () => {
+    const store = new HistoryStore();
+    assertEqual(store.addImage(img('')), null);
+    assertEqual(store.addImage(img('h', 0)), null);
+    assertEqual(store.addImage(img('h', 10, {width: 0})), null);
+    assertEqual(store.addImage(img('h', 10, {data: null})), null);
+    assertEqual(store.addImage(), null);
+    assertEqual(store.length, 0);
+});
+
+test('store: image memory budget evicts the oldest unpinned images', () => {
+    const store = new HistoryStore({maxImageBytes: 250});
+    store.addImage(img('a'));
+    store.addText('text survives');
+    store.addImage(img('b'));
+    store.addImage(img('c')); // 300 bytes > 250: 'a' goes
+    assertEqual(store.items.map(i => i.hash ?? i.text), ['c', 'b', 'text survives']);
+});
+
+test('store: pinned images are never evicted; a new image that cannot fit is refused', () => {
+    const store = new HistoryStore({maxImageBytes: 150});
+    const big = store.addImage(img('pinned', 100));
+    store.setPinned(big.id, true);
+    assertEqual(store.addImage(img('new', 100)), null);
+    assertEqual(store.items.map(i => i.hash), ['pinned']);
+});
+
+test('store: removeKind removes all images, pinned too, and keeps text', () => {
+    const store = new HistoryStore();
+    store.addText('t');
+    const a = store.addImage(img('a'));
+    store.setPinned(a.id, true);
+    store.addImage(img('b'));
+    assertEqual(store.removeKind(ItemKind.IMAGE), 2);
+    assertEqual(texts(store), ['t']);
+    assertEqual(store.removeKind(ItemKind.IMAGE), 0);
+});
+
+test('search: empty query matches everything (copy, same order)', () => {
+    const store = new HistoryStore();
+    store.addText('a');
+    store.addImage(img('i'));
+    const all = store.items;
+    const result = filterItems(all, '   ');
+    assertEqual(result.map(i => i.id), all.map(i => i.id));
+    assert(result !== all, 'returns a new array');
+});
+
+test('search: every word must appear, case-insensitive; images never match text', () => {
+    const store = new HistoryStore();
+    store.addText('Git commit -m "Fix bug"');
+    store.addText('git push origin main');
+    store.addText('Ünïcode Straße');
+    store.addImage(img('i'));
+    const items = store.items;
+    assertEqual(filterItems(items, 'GIT').length, 2);
+    assertEqual(filterItems(items, 'git fix').map(i => i.text), ['Git commit -m "Fix bug"']);
+    assertEqual(filterItems(items, 'straße ünï').map(i => i.text), ['Ünïcode Straße']);
+    assertEqual(filterItems(items, 'nothing'), []);
+    assertEqual(filterItems(items, 'image'), []);
 });

@@ -11,8 +11,8 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 
 | | |
 |---|---|
-| **Current phase** | Phase 6 done and verified by automated headless tests (40/40, two runs, 2026-12-13). Core (Phases 1–6) complete |
-| **Next action** | User: final real-session test (below). Then Phase 7 (pin UI, search, images) if wanted |
+| **Current phase** | Phase 7 done and verified by automated headless tests (42/42, 2026-12-13). All phases complete |
+| **Next action** | User: final real-session test (below). Then the "Release — EGO readiness" checklist and upload to extensions.gnome.org |
 | **Waiting on user** | Final real-session test: real lock/unlock (D-2), real Super+V/Super+M, preferences on the real desktop (first shortcut edit shows GNOME's "Allow inhibiting shortcuts" prompt), saving on → item visible in Seahorse → off → gone |
 | Last updated | 2026-12-13 |
 
@@ -26,7 +26,7 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 | 4 | Super + V keybinding (crash-safe takeover) | Done (real-session check deferred) |
 | 5 | Preferences window (GTK4 + Adw) | Done (real-session check deferred) |
 | 6 | Security features + optional keyring persistence | Done (real-session check deferred) |
-| 7 | Nice to have: pin UI, search, images | Not started |
+| 7 | Nice to have: pin UI, search, images | Done (real-session check deferred) |
 | R | Release: EGO review readiness | Not started |
 
 Every phase ends with: complete files (no placeholders), exact commands to
@@ -193,9 +193,24 @@ Checklist — verified 2026-12-13 by `bash tools/headless/test-phase6.sh`
 
 ## Phase 7 — Nice to have
 
-- [ ] Pin/unpin button and keyboard shortcut (FR-12)
-- [ ] Search/filter entry (FR-13)
-- [ ] Images with thumbnails behind `images-enabled` (FR-14) + prefs rows (images switch, max image KiB)
+Deliverables
+- [x] Pin/unpin button (accent colour when pinned) and Ctrl+P (FR-12)
+- [x] Search entry: type-to-search from any row, clear icon, "No matches", reset on close (FR-13)
+- [x] Images behind `images-enabled` (FR-14): `images.js` (pure PNG header check), monitor image path, store image items + 32 MiB budget, `ui/thumbnails.js`, copy back; prefs "Images" group (switch + max KiB)
+- [x] Unit tests 85/85 (+13: images, image store, search)
+- [x] `tools/headless`: `scroll`, `clickactor`; `test-phase7.sh` (42 checks)
+
+Checklist — verified 2026-12-13 by `bash tools/headless/test-phase7.sh` (42 checks;
+Phases 4–6 re-run green)
+- [x] Pin: Ctrl+P pins/unpins the focused row (focus stays), pin button click pins, screen-reader name says "Pinned", Clear keeps pinned, the pinned item is what the keyring saves
+- [x] Search: typing on a row starts it, every word must match (case-insensitive), Clear hidden while searching, Down → first result, Enter copies + closes, reset on close, "No matches", clear icon, Escape closes the menu
+- [x] Images off by default; on: recorded with size; same image → moved to top; bomb header (20000×20000) and non-PNG refused; over max-image-kib refused; private mode respected
+- [x] Thumbnails decoded with aspect ratio (160×80, 27×80); rows labelled with size only
+- [x] Enter on an image row puts the identical bytes back on the clipboard (read back via Meta.Selection, as apps do)
+- [x] Images can be pinned, are never saved to the keyring, and are all removed when images are turned off
+- [x] Prefs "Images" group: switch and size row work by mouse
+- [x] Disable while searching with images: menu closes; 4 enable/disable cycles; no JS ERROR, no extension warnings
+- [ ] Real session: copy a screenshot (Print → copy) and an image from Firefox; pin with the mouse; check the accent colour in light and dark style
 
 ## Release — EGO readiness
 

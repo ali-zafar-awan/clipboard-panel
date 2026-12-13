@@ -76,11 +76,42 @@
   spacing: 6px;
 }
 
-.clipboard-panel-delete-button {
+.clipboard-panel-delete-button,
+.clipboard-panel-pin-button {
   padding: 4px;
   border-radius: 999px;
 }
 
-.clipboard-panel-delete-button StIcon {
+.clipboard-panel-delete-button StIcon,
+.clipboard-panel-pin-button StIcon {
   icon-size: 16px;
+}
+
+/* Unpinned: a quiet pin. Pinned: the theme's accent colour (the same
+   variables GNOME uses for its own toggles), so it stands out but still
+   follows the user's accent colour and light/dark style. */
+.clipboard-panel-pin-button {
+  opacity: 0.55;
+}
+
+.clipboard-panel-pin-button:hover {
+  opacity: 1;
+}
+
+.clipboard-panel-pin-button:checked {
+  opacity: 1;
+  background-color: -st-accent-color;
+  color: -st-accent-fg-color;
+}
+
+.clipboard-panel-search {
+  margin: 0 6px 6px 6px;
+}
+
+.clipboard-panel-thumbnail {
+  margin-bottom: 4px;
+}
+
+.clipboard-panel-image-label {
+  font-size: smaller;
 }

@@ -37,7 +37,19 @@ As built in Phase 3 (`ui/clipboardSection.js`, `ui/clipboardItem.js`):
   (`toDisplayText`, markup off, single-line, ellipsized) and a round
   delete button (`window-close-symbolic`). As in GNOME's notifications, the
   delete button is not in the keyboard focus chain; Delete/Backspace on the
-  row removes it. Pin button added in Phase 7.
+  row removes it. Phase 7 added a pin toggle (`view-pin-symbolic`, also
+  not in the focus chain; Ctrl+P on the row). Unpinned pins are dimmed;
+  pinned ones use the theme's accent colour (`-st-accent-color`). Pinned
+  rows keep their place (order is always newest copy first).
+- **Search (Phase 7):** `St.Entry` with GNOME's `search-entry` class between
+  header and list, "Search clipboard"; hidden while the history is empty.
+  A clear icon (`edit-clear-symbolic`) appears when there is text. Filter
+  (`filterItems`, pure): every word must appear, case-insensitive; images
+  only match an empty search. "No matches" placeholder; "Clear" is hidden
+  while searching (it would clear everything, not just the matches). The
+  search resets when the menu closes.
+- **Image rows (Phase 7):** thumbnail (≤ 240×80 logical px, aspect kept)
+  above a small label "Image · W × H · N KiB". See §2.8.
 - **Controls:** "Clear" at the bottom, same classes and position as
   GNOME's notification "Clear"; hidden when the list is empty, insensitive
   when only pinned items remain.
@@ -59,7 +71,11 @@ As built in Phase 3 (`ui/clipboardSection.js`, `ui/clipboardItem.js`):
 | Up / Down | list | Move focus between rows (GNOME's `navigate_from_event`, no custom code) |
 | Enter / Space | row | Copy item to clipboard, close menu |
 | Delete / Backspace | row | Remove item, focus moves to the next row |
-| Escape | menu | Close menu (GNOME's PopupMenu default) |
+| Ctrl + P | row | Pin / unpin (Phase 7) |
+| letters, digits, … | row | Start a search with that character (focus moves to the search box) |
+| Down / Enter | search box | Go to the first result |
+| Up | first row | Back to the search box |
+| Escape | menu | Close menu (GNOME's PopupMenu default; it also resets the search). GNOME's `PopupMenuManager` catches Escape before any widget in the menu, so "Escape clears the search first" isn't possible without monkey-patching; the clear icon / Backspace do that |
 | Tab | menu | Standard focus chain (header buttons ↔ list ↔ other columns) |
 
 Copy-back behaviour: `St.Clipboard.set_text(CLIPBOARD, item.text)`. The
@@ -282,6 +298,42 @@ As built (`storage.js` + pure `historyCodec.js`):
   deletes the copy (DD-18). Pinning itself has no UI until Phase 7, so with
   "only pinned" on, the saved copy stays empty until then.
 
+### 2.8 Images (Phase 7, FR-14)
+
+Off by default (`images-enabled`). Flow in `clipboardMonitor.js`:
+1. Same checks as text first (lock, private mode, ignored app, sensitive
+   hint). Text wins when both are offered.
+2. Only `image/png` is requested (`pickImageMimetype`). PNG is what
+   screenshots and browsers offer, and its size is in the first 24 bytes.
+3. Read at most `max-image-kib` + 1 bytes (`transfer_async`), as for text.
+4. `pngInfo()` (pure, `images.js`) checks signature + IHDR and rejects
+   sides > 16384 or > 64 million pixels **before anything decodes it**
+   (decompression bombs: a tiny file claiming 20000×20000).
+5. SHA-256 of the bytes (`GLib.compute_checksum_for_bytes`) = dedupe key.
+6. `store.addImage({data: GLib.Bytes, mimeType, hash, width, height, size})`.
+
+Store: all images together ≤ 32 MiB (`DEFAULT_MAX_IMAGE_BYTES`); beyond
+that the oldest unpinned images go; a new image that can't fit is refused.
+Turning `images-enabled` off removes every image (pinned too). Images
+expire like text. **Never saved** (historyCodec saves text only).
+
+Thumbnails (`ui/thumbnails.js`): `GdkPixbuf.Pixbuf.new_from_stream_at_scale_async`
+at 240×80 × scale factor, then `St.ImageContent.set_bytes` (same as GNOME's
+screenshot notification; keeps the aspect ratio, unlike `St.Icon`). On
+GNOME 50 gdk-pixbuf delegates PNG decoding to **glycin**, which runs in a
+sandboxed process (bwrap + seccomp), so a malicious image can't take over
+GNOME Shell. Cached by hash, dropped when the image leaves the history,
+cancelled on destroy. A failed decode only logs the error kind and shows
+a generic image icon.
+
+Copy back: `St.Clipboard.set_content(CLIPBOARD, 'image/png', bytes)`.
+(Never `St.Clipboard.get_content()` from JS: its callback receives a GBytes
+it doesn't own and GNOME Shell crashes, found in the Phase 7 tests. The
+monitor and tests read through `Meta.Selection.transfer_async`, as apps do.)
+
+Prefs: General page, "Images" group: "Record images" switch and
+"Maximum image size (KiB)" (64–8192, greyed out while off).
+
 ## 3. Design decision log
 
 | # | Decision | Alternatives rejected | Why |
@@ -307,3 +359,8 @@ As built (`storage.js` + pure `historyCodec.js`):
 | DD-19 | Never prompt to unlock the keyring; locked = memory-only | Let libsecret prompt | A surprise password dialog from the panel is confusing; GNOME unlocks the login keyring at login anyway |
 | DD-20 | Private `Secret.Service.open()` connection, reset after failure + one retry | Shared `Secret.Service.get()` / `password_*` helpers | Shared connection keeps a dead session after a daemon restart, breaking every later save until the Shell restarts (found by test-phase6) |
 | DD-21 | Saved items are validated, never repaired; corrupt data is ignored and replaced on the next save | Try to recover partial data | Keyring content is input like any other; simplest safe rule |
+| DD-22 | Pin keeps the item's position; pinned shown by accent-coloured pin | Move pinned items to the top | Order stays "newest first" everywhere (keyboard muscle memory); Win+V does the same |
+| DD-23 | Ctrl+P pins; plain letters start a search | Plain `P` pins | Typing anywhere in the list should search |
+| DD-24 | Escape always closes the menu; clear icon clears the search | Escape clears the search first | GNOME's PopupMenuManager handles Escape in the capture phase; overriding it needs monkey-patching (CON-6) |
+| DD-25 | Images: PNG only, header-checked size, 32 MiB total budget, never saved | All image types; decode to check | PNG size is readable without decoding; bounded memory; keyring stays small and text-only |
+| DD-26 | Thumbnails via GdkPixbuf (glycin sandbox) + St.ImageContent, cached by hash | `St.Icon` + `Gio.BytesIcon` | St.Icon squashes images to squares; the cache avoids re-decoding on every list rebuild |

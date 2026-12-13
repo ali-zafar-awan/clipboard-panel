@@ -27,6 +27,10 @@ set -euo pipefail
 #                              session
 #   GIO_LAUNCHED_DESKTOP_FILE* -> make apps think they were launched by VS Code
 unset GDK_BACKEND GSETTINGS_BACKEND GIO_LAUNCHED_DESKTOP_FILE GIO_LAUNCHED_DESKTOP_FILE_PID
+unset GSETTINGS_SCHEMA_DIR
+# VS Code (snap) points these at its own old copies of GNOME's schemas and
+# data; the test shell must use the system ones.
+export XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share:/var/lib/snapd/desktop
 
 UUID="clipboard-panel@ali-zafar-awan.github.io"
 EXT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$UUID"

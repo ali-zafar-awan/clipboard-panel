@@ -1,8 +1,10 @@
 {
   "uuid": "clipboard-panel@ali-zafar-awan.github.io",
   "name": "Clipboard Panel",
-  "description": "Private, keyboard-friendly clipboard history inside the date and notification panel. Press Super+V to open it.\n\nHistory is kept in memory only by default and is cleared when the screen locks. Content marked sensitive by password managers is never recorded.",
-  "shell-version": ["50"],
+  "description": "Clipboard history in a column of the date and notification panel. This extension reads the clipboard every time it changes and keeps what you copy (text, and optionally PNG images) so you can copy it again.\n\nSuper+V opens the history. To do that, the extension takes Super+V away from GNOME's \"show notification list\" shortcut (Super+M keeps working) and gives it back when it is disabled. The shortcut can be changed or turned off in the preferences.\n\nPrivacy: by default the history is kept in memory only and is cleared when the screen locks. Nothing is sent anywhere. Copies that password managers mark as sensitive are never recorded. Private mode, ignored apps and automatic deletion are available. Saving the history in the GNOME keyring is optional and off by default.",
+  "shell-version": [
+    "50"
+  ],
   "settings-schema": "org.gnome.shell.extensions.clipboard-panel",
   "url": "https://github.com/ali-zafar-awan/clipboard-panel",
   "version-name": "0.1.0"

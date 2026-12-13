@@ -100,6 +100,29 @@ One `Gjs-Console-WARNING … history listener failed (TypeError)` line is
 expected: a test checks that a broken listener is logged *without* its
 message.
 
+## Install the release zip
+
+> **Warning:** if the development link (below) exists, remove the LINK first
+> with `unlink`. `gnome-extensions install --force` over a link deletes the
+> files the link points to, i.e. this whole project folder, `.git` included
+> (tested 2026-12-13 with dummy files).
+
+```bash
+bash tools/pack.sh      # builds dist/clipboard-panel@ali-zafar-awan.github.io.shell-extension.zip
+unlink ~/.local/share/gnome-shell/extensions/clipboard-panel@ali-zafar-awan.github.io   # only if the dev link exists; removes the link, not the project
+gnome-extensions install dist/clipboard-panel@ali-zafar-awan.github.io.shell-extension.zip
+```
+
+Then log out and back in, and run
+`gnome-extensions enable clipboard-panel@ali-zafar-awan.github.io`.
+`install` puts a real copy in your home folder (it also compiles the
+schema), so the extension no longer depends on the project drive being
+mounted. To update it later: `bash tools/pack.sh`, then
+`gnome-extensions install --force dist/…zip` (safe once it is a real copy,
+not a link), then log out and back in. To go back to the development link, run the
+`ln -sfn` command below again. The zip holds only runtime files (no tests,
+tools or docs).
+
 ## Install for development
 
 The source folder is linked into GNOME's extension directory, so edits take

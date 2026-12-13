@@ -11,9 +11,9 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 
 | | |
 |---|---|
-| **Current phase** | Phase 7 done and verified by automated headless tests (42/42, 2026-12-13). All phases complete |
-| **Next action** | User: final real-session test (below). Then the "Release — EGO readiness" checklist and upload to extensions.gnome.org |
-| **Waiting on user** | Final real-session test: real lock/unlock (D-2), real Super+V/Super+M, preferences on the real desktop (first shortcut edit shows GNOME's "Allow inhibiting shortcuts" prompt), saving on → item visible in Seahorse → off → gone |
+| **Current phase** | All phases (1–7) done. Headless tests green; user's real-desktop checklist passed 2026-12-13 (screen lock not testable: LightDM, see below) |
+| **Next action** | User: install the zip on the real desktop, publish GitHub release v0.1.0. Later: code walk-through, then EGO upload |
+| **Waiting on user** | Nothing. Optional: real lock/unlock (D-2) if the user ever switches to GDM (this machine uses LightDM; GNOME Shell 50 locks only under GDM, Super+L does nothing with or without the extension). Lock clearing is covered by the headless tests |
 | Last updated | 2026-12-13 |
 
 ## Phase overview
@@ -23,10 +23,10 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 | 1 | Skeleton: loads and unloads cleanly | Done (lock test deferred) |
 | 2 | Clipboard monitoring + in-memory history | Done |
 | 3 | UI: third column in the date menu | Done |
-| 4 | Super + V keybinding (crash-safe takeover) | Done (real-session check deferred) |
-| 5 | Preferences window (GTK4 + Adw) | Done (real-session check deferred) |
-| 6 | Security features + optional keyring persistence | Done (real-session check deferred) |
-| 7 | Nice to have: pin UI, search, images | Done (real-session check deferred) |
+| 4 | Super + V keybinding (crash-safe takeover) | Done and verified (real session 2026-12-13) |
+| 5 | Preferences window (GTK4 + Adw) | Done and verified (real session 2026-12-13) |
+| 6 | Security features + optional keyring persistence | Done and verified (real session 2026-12-13) |
+| 7 | Nice to have: pin UI, search, images | Done and verified (real session 2026-12-13) |
 | R | Release: EGO review readiness | Not started |
 
 Every phase ends with: complete files (no placeholders), exact commands to
@@ -142,7 +142,7 @@ exercised without touching the desktop). All 64 checks PASS.
 - [x] Super+M still opens the menu, with GNOME's focus (not ours); Escape closes
 - [x] Empty history: Super+V focuses the 👁 button (screenshot `phase4-menu-empty.png`)
 - [x] Crash simulation: `kill -9` the shell → flag/backup intact; restart → backup reused (not overwritten with `['<Super>m']`); disable restores the default exactly
-- [ ] Real session: Super+V/Super+M on the real desktop; after disable, `dconf read /org/gnome/shell/keybindings/toggle-message-tray` is empty (deferred to final real-session test)
+- [x] Real session: Super+V/Super+M on the real desktop; after disable, `dconf read /org/gnome/shell/keybindings/toggle-message-tray` is empty (deferred to final real-session test)
 
 ## Phase 5 — Preferences window
 
@@ -164,7 +164,7 @@ All 31 checks PASS, two consecutive runs.
 - [x] Ignored apps: list shows icon+name / "Not installed"; trash removes one; Add… chooser search + Enter adds; a copy made while the ignored app is focused is NOT recorded, and is recorded again after removal (SEC-4)
 - [x] `prefs.js` / `prefs/*` import no Shell-side modules (grep: only Adw/Gtk/Gdk/Gio/GObject, the prefs base class, pure `accelerators.js`)
 - [x] Phase 4 suite still 64/64; unit tests 58/58
-- [ ] Real session: open prefs from the Extensions app, change the shortcut (expect GNOME's one-time "Allow inhibiting shortcuts"), dark style looks right
+- [x] Real session: open prefs from the Extensions app, change the shortcut (expect GNOME's one-time "Allow inhibiting shortcuts"), dark style looks right
 
 ## Phase 6 — Security features + persistence
 
@@ -189,7 +189,8 @@ Checklist — verified 2026-12-13 by `bash tools/headless/test-phase6.sh`
 - [x] Corrupt saved data → ignored, extension stays enabled, replaced by a valid copy
 - [x] Prefs: rows work by mouse; detail rows greyed out while saving is off; extension follows live
 - [x] `console.*` calls log only fixed text + error kind (SEC-5); no `console.log` left; no `eval`/`new Function`/subprocess/network/file writes (CON-5, SEC-13) — grep checks in the script
-- [ ] Real session: turn saving on → "Clipboard Panel history" visible in Seahorse → turn off → gone; lock/unlock with real password
+- [x] Real session: turn saving on → "Clipboard Panel history" visible in Seahorse → turn off → gone; restored after log out/in
+- [ ] Real lock/unlock: not possible on this machine (LightDM; GNOME Shell 50 locks only under GDM). Covered by test-phase6 (simulated lock)
 
 ## Phase 7 — Nice to have
 
@@ -210,20 +211,40 @@ Phases 4–6 re-run green)
 - [x] Images can be pinned, are never saved to the keyring, and are all removed when images are turned off
 - [x] Prefs "Images" group: switch and size row work by mouse
 - [x] Disable while searching with images: menu closes; 4 enable/disable cycles; no JS ERROR, no extension warnings
-- [ ] Real session: copy a screenshot (Print → copy) and an image from Firefox; pin with the mouse; check the accent colour in light and dark style
+- [x] Real session: copy a screenshot (Print → copy) and an image from Firefox; pin with the mouse; check the accent colour in light and dark style
 
 ## Release — EGO readiness
 
-- [ ] `gnome-extensions pack` produces a zip with only needed files (no `tests/`, `tools/`, `docs/`)
-- [ ] `disable()` cleans up everything (signals, actors, timers, keybinding, settings changes)
-- [ ] No objects created or signals connected in the extension constructor
-- [ ] No excessive logging; no content logging
-- [ ] No deprecated modules (`Lang`, `ByteArray`, `imports.*` in extension code)
-- [ ] GTK only in prefs; Shell libs never in prefs
-- [ ] `metadata.json`: only tested `shell-version`s; correct `url`; no `version` field (EGO assigns)
-- [ ] Schema ID/path under `org.gnome.shell.extensions`
-- [ ] Description explains privacy behaviour and Super+V takeover
+Decisions (2026-12-13, user): licence GPL-2.0-or-later; keep Super+V as the
+default (D-5, accepted EGO risk); release on GitHub now, EGO later once the
+user has studied the code and can explain it (EGO rule: "Extensions must not
+be AI-generated"; AI as a learning aid is allowed, the developer must be able
+to justify the code).
+
+Deliverables
+- [x] `LICENSE` fixed: the GitHub merge had committed conflict markers (GPL-2 + MIT); now the exact GPL-2 text
+- [x] `metadata.json` description: declares clipboard access (EGO rule), the Super+V takeover, privacy defaults
+- [x] `tools/pack.sh` → `dist/…shell-extension.zip` (26 files, runtime only); `.gitignore` = `dist/`
+- [x] `tools/headless/start.sh`: `EXT_DIR=` loads an installed copy instead of the project folder
+
+Checklist (rules read from gjs.guide review guidelines, 2026-12-13)
+- [x] `gnome-extensions pack` produces a zip with only needed files (no `tests/`, `tools/`, `docs/`); all relative imports resolve inside it
+- [x] `gnome-extensions install` of the zip works and compiles the schema
+- [x] Headless suites pass against the INSTALLED zip (`EXT_DIR=…`): phase 4 64/64, 5 31/31, 6 40/40, 7 42/42; unit tests 85/85 (2026-12-13)
+- [x] `disable()` cleans up everything (verified by enable/disable cycles in every suite)
+- [x] No objects created or signals connected in the extension constructor (no constructor)
+- [x] No excessive logging; no content logging (6 `console.warn`, fixed text + error kind)
+- [x] No deprecated modules (`Lang`, `ByteArray`, `Mainloop`, `imports.*` in extension code)
+- [x] GTK/Gdk/Adw only in prefs (GdkPixbuf is not Gdk); St/Meta/Clutter/Shell never in prefs
+- [x] `metadata.json`: `shell-version: ["50"]` only; `url` = GitHub repo; no `version`, no `session-modes`, no `donations`
+- [x] Schema ID/path under `org.gnome.shell.extensions`; XML file included
+- [x] Description explains clipboard access, privacy behaviour and Super+V takeover
+- [ ] Default shortcut rule: knowingly NOT followed (D-5)
+- [ ] User installs the zip on the real desktop (replaces the link; fixes "doesn't exist" after reboot)
+- [ ] GitHub release v0.1.0 with the zip (user)
+- [ ] User can explain every module (walk-through) before EGO upload
 - [ ] Tested on a clean user account
+- [ ] Upload to extensions.gnome.org (user's account)
 
 ## Ideas (not committed)
 

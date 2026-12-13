@@ -65,6 +65,7 @@ These were asked and answered; don't change them without asking again.
 | D-2 | **Wipe on lock**: `session-modes` stays default `["user"]` | GNOME disables the extension when the screen locks → in-memory history is destroyed; nothing can run or record while locked |
 | D-3 | **Persistence via GNOME Keyring (libsecret)**: history stored as one secret item | No home-made crypto; no history file on disk at all. Items get a lower cap when saved; images are never saved |
 | D-4 | UUID `clipboard-panel@ali-zafar-awan.github.io` | Folder/symlink name must match |
+| D-5 | **Keep Super+V as the default shortcut** (decided 2026-12-13, release), although EGO's review rules say an extension "MUST NOT ship with default keyboard shortcuts for interacting with clipboard data" | Accepted risk of EGO rejection. If rejected, the planned fallback: empty default + a one-click "Use Super+V" button in preferences (takeover logic unchanged). Licence: GPL-2.0-or-later (decided the same day) |
 
 ## 5. Functional requirements
 

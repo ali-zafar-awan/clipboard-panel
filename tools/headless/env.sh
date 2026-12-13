@@ -15,6 +15,10 @@
 SB="${XDG_RUNTIME_DIR:-/tmp}/clipboard-panel-headless"
 export XDG_CONFIG_HOME="$SB/config" XDG_DATA_HOME="$SB/data"
 unset GSETTINGS_BACKEND GDK_BACKEND
+unset GSETTINGS_SCHEMA_DIR
+# VS Code (snap) points these at its own old copies of GNOME's schemas and
+# data; the test shell must use the system ones.
+export XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share:/var/lib/snapd/desktop
 # The sandbox has its own keyring daemon (started by start.sh). Point
 # keyring discovery at it, never at the real one in $XDG_RUNTIME_DIR/keyring.
 KEYRING_RUN="$SB/keyring-run"

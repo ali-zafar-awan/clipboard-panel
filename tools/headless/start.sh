@@ -29,21 +29,28 @@ PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HERE="$PROJECT/tools/headless"
 SB="${XDG_RUNTIME_DIR:-/tmp}/clipboard-panel-headless"
 UUID="clipboard-panel@ali-zafar-awan.github.io"
+# Which copy of the extension to load: the project folder (default), or an
+# installed copy of the release zip (EXT_DIR=/path/to/installed/<uuid>).
+EXT_DIR="${EXT_DIR:-$PROJECT}"
 
 if [ -e "$SB/bus" ]; then
     echo "Already running (sandbox $SB). Stop it with: bash tools/headless/stop.sh" >&2
     exit 1
 fi
-if [ ! -f "$PROJECT/schemas/gschemas.compiled" ]; then
+if [ ! -f "$EXT_DIR/schemas/gschemas.compiled" ]; then
     echo "Schema not compiled. Run: glib-compile-schemas schemas/" >&2
     exit 1
 fi
 
 unset GSETTINGS_BACKEND GDK_BACKEND
+unset GSETTINGS_SCHEMA_DIR
+# VS Code (snap) points these at its own old copies of GNOME's schemas and
+# data; the test shell must use the system ones.
+export XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share:/var/lib/snapd/desktop
 export XDG_CONFIG_HOME="$SB/config" XDG_DATA_HOME="$SB/data"
 EXT="$XDG_DATA_HOME/gnome-shell/extensions"
 mkdir -p "$XDG_CONFIG_HOME" "$EXT"
-ln -sfn "$PROJECT" "$EXT/$UUID"
+ln -sfn "$EXT_DIR" "$EXT/$UUID"
 ln -sfn "$HERE/unsafe-helper@test.local" "$EXT/unsafe-helper@test.local"
 
 # Bus holder: keeps the private bus (and dconf) alive until stop.sh.

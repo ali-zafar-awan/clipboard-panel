@@ -123,29 +123,67 @@ never the message (SEC-5).
 
 ### 2.4 Keybinding takeover (Phase 4)
 
+As built in `keybinding.js` (`ShortcutTakeover`) + `accelerators.js` (pure):
+
 ```
 enable():
-  ours  = settings['toggle-shortcut']
-  if not settings['message-tray-binding-saved']:      # crash safety:
-      settings['saved-message-tray-binding'] = shell['toggle-message-tray']
-      settings['message-tray-binding-saved'] = true   # backup BEFORE change
-  original = settings['saved-message-tray-binding']
-  shell['toggle-message-tray'] = original minus ours  (case-insensitive compare)
-  Main.wm.addKeybinding('toggle-shortcut', settings, NONE, NORMAL|OVERVIEW, toggle)
-  on changed::toggle-shortcut → recompute from `original`, re-register
+  if not ours['message-tray-binding-saved']:          # crash safety:
+      ours['saved-message-tray-binding'] = shell['toggle-message-tray']
+      ours['message-tray-binding-saved'] = true        # flag AFTER the backup
+  original = ours['saved-message-tray-binding']
+  shell['toggle-message-tray'] = withoutAccelerators(original, ours['toggle-shortcut'])
+                                   # skipped if already equal (no needless write)
+  Main.wm.addKeybinding('toggle-shortcut', ours, IGNORE_AUTOREPEAT,
+                        NORMAL | OVERVIEW | POPUP, onActivate)
+  on changed::toggle-shortcut → unregister, recompute from `original`, register
 
-disable():
-  Main.wm.removeKeybinding('toggle-shortcut')
-  shell['toggle-message-tray'] = settings['saved-message-tray-binding']
-  settings['message-tray-binding-saved'] = false
-  settings['saved-message-tray-binding'] = []
+destroy():                                             # called from disable()
+  disconnect; Main.wm.removeKeybinding('toggle-shortcut')
+  if flag:
+      if original == default of toggle-message-tray → shell.reset(key)
+      else                                          → shell[key] = original
+      ours['message-tray-binding-saved'] = false     # flag cleared AFTER restore
+      ours.reset('saved-message-tray-binding')
 ```
-If the Shell crashes while enabled, the flag stays `true`, so the next
-`enable()` reuses the true original instead of backing up the modified
-value. Manual fallback: `gsettings reset org.gnome.shell.keybindings toggle-message-tray`.
 
-`toggle` handler: if the date menu is open → close; else open it and focus
-the first row (or the header if the list is empty).
+- **Comparison** (`normalizeAccelerator`): modifiers lower-cased,
+  de-aliased (`Ctrl/Ctl/Primary`→control, `Mod1`→alt, `Mod4`→super),
+  de-duplicated, sorted; key lower-cased. So `<Mod4>V` in GNOME's list is
+  recognised as our `<Super>v`. Entries GNOME keeps are written back exactly
+  as they were.
+- **Crash safety:** dconf applies writes in order, so a crash between any
+  two writes leaves either "nothing changed yet" or "flag set + backup
+  valid". The next `enable()` then reuses the backup instead of saving the
+  already-modified value.
+- **Restoring to "default" state:** if the original equals GNOME's default,
+  the key is `reset()` rather than written. Otherwise a copy of today's
+  default would be frozen in dconf and hide future GNOME/Ubuntu default
+  changes.
+- **Flags/modes:** same as GNOME's own `toggle-message-tray`
+  (windowManager.js). `POPUP` is what lets a second Super+V *close* the
+  menu while it is open; `IGNORE_AUTOREPEAT` stops a held key from
+  flickering the menu.
+- **Lock:** GNOME disables the extension on lock (D-2), so Super+V goes back
+  to GNOME while locked and is taken again on unlock (two dconf writes per
+  lock cycle, harmless).
+- **Known limitation:** if the user edits `toggle-message-tray` themselves
+  *while we are enabled*, disable restores the backed-up original and their
+  edit is lost. Rare; documented rather than handled.
+- **Not handled:** if the user sets our shortcut to one used by a different
+  GNOME binding (not `toggle-message-tray`), Mutter decides which one wins.
+  Phase 5's shortcut editor should warn about this.
+- Manual fallback: `gsettings reset org.gnome.shell.keybindings toggle-message-tray`
+  (see README "Recovery").
+
+`onActivate` (in `extension.js`): `section.toggleMenu()`, or
+`Main.panel.toggleCalendar()` if the column couldn't be attached (the
+shortcut never goes dead). `ClipboardSection.toggleMenu()` mirrors GNOME's
+`Panel._toggleMenu`: do nothing if the clock is not `mapped`/`reactive`
+(session modes without it), `menu.toggle()`, and if it is now open,
+`focusFirstItem()` (newest row, or the private-mode button if the list is
+empty). Focusing a widget inside the open menu doesn't upset
+`PopupMenuManager` (it only switches menus when focus moves into a
+*different* menu).
 
 ### 2.5 Preferences (Phase 5)
 
@@ -199,3 +237,6 @@ when the setting changes. Timer removed when set to 0 and on destroy.
 | DD-7 | Wipe on lock via default session mode | `unlock-dialog` mode | Simplest and most private; no code runs while locked (D-2) |
 | DD-8 | Dedupe by exact text | Normalised text | Copy-back must reproduce exactly what was copied |
 | DD-9 | Store items frozen | Mutable objects | UI can't corrupt history by accident |
+| DD-10 | Accelerator comparison in a pure module (`accelerators.js`) | Exact string compare inside `keybinding.js` | GNOME's list may spell Super+V differently; pure = unit-tested (NFR-5) |
+| DD-11 | Restore with `reset()` when the original equals the default | Always `set_strv(original)` | Keeps the key "unset", so future default changes still apply |
+| DD-12 | Shortcut modes `NORMAL \| OVERVIEW \| POPUP`, `IGNORE_AUTOREPEAT` | `NONE` / no POPUP (earlier draft) | Matches GNOME's own binding; POPUP needed for "press again closes" (FR-8) |

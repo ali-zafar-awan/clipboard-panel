@@ -9,6 +9,7 @@
 import './historyStore.test.js';
 import './sanitize.test.js';
 import './mimeTypes.test.js';
+import './accelerators.test.js';
 
 import {run} from './harness.js';
 

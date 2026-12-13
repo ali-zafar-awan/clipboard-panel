@@ -11,9 +11,9 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 
 | | |
 |---|---|
-| **Current phase** | Phases 1–3 verified in the nested session (2026-12-13); Phase 4 next |
-| **Next action** | Phase 4: `keybinding.js` (crash-safe Super+V takeover, DESIGN §2.4). Test keybinding in nested session (its dconf is throwaway) |
-| **Waiting on user** | Nothing. Deferred to final real-session test: lock/unlock (D-2), disable while menu open |
+| **Current phase** | Phase 4 done and verified by automated headless tests (63/63, 2026-12-13); Phase 5 next |
+| **Next action** | Phase 5: `prefs.js` (Adw window, shortcut capture dialog). Self-test with `bash tools/headless/test-phase4.sh` + a new phase-5 script |
+| **Waiting on user** | Nothing. Deferred to final real-session test: lock/unlock (D-2), real Super+V/Super+M on the real desktop |
 | Last updated | 2026-12-13 |
 
 ## Phase overview
@@ -23,7 +23,7 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 | 1 | Skeleton: loads and unloads cleanly | Done (lock test deferred) |
 | 2 | Clipboard monitoring + in-memory history | Done |
 | 3 | UI: third column in the date menu | Done |
-| 4 | Super + V keybinding (crash-safe takeover) | Not started |
+| 4 | Super + V keybinding (crash-safe takeover) | Done (real-session check deferred) |
 | 5 | Preferences window (GTK4 + Adw) | Not started |
 | 6 | Security features + optional keyring persistence | Not started |
 | 7 | Nice to have: pin UI, search, images | Not started |
@@ -52,7 +52,7 @@ Checklist
 - [x] Nested session: log shows `…: enabled`, no `JS ERROR` (2 runs, 2026-12-13)
 - [x] Fixed: devkit window failed from VS Code's snap terminal (`GDK_BACKEND=x11`); script now unsets it
 - [x] `gnome-extensions info` (in `[nested]` prompt) reports **ACTIVE**
-- [ ] 3× disable/enable cycles: matching log lines, no errors
+- [x] 3× disable/enable cycles: matching log lines, no errors (headless, 2026-12-13)
 - [ ] Lock → `disabled`; unlock → `enabled` (confirms D-2). **Deferred to the real session**: locking doesn't work in the nested session (no GDM/AccountsService), and Super+L locks the REAL screen. Note: GNOME itself empties the clipboard on lock (screenShield.js `lock()`).
 
 ## Phase 2 — Clipboard monitoring + in-memory history
@@ -113,20 +113,36 @@ Checklist
 - [x] Matches GNOME's own columns in the Yaru theme (Ubuntu's shell stays dark even with color-scheme=default); high contrast not checked
 - [ ] Column missing-parent fallback doesn't crash (simulate in Looking Glass)
 - [x] disable/enable (menu closed) → column removed and re-added empty, no errors (1 cycle, 18:12)
-- [ ] disable while the menu is open → menu closes, no errors
+- [x] disable while the menu is open → menu closes, column removed, no modal grab left, no errors (headless test H, 2026-12-13)
 
 ## Phase 4 — Super + V keybinding
 
 Deliverables
-- [ ] `keybinding.js` with crash-safe backup/restore (DESIGN §2.4)
+- [x] `keybinding.js` (`ShortcutTakeover`) with crash-safe backup/restore (DESIGN §2.4)
+- [x] `accelerators.js` (pure) + `tests/accelerators.test.js` (9 tests)
+- [x] `ClipboardSection.toggleMenu()` (open + focus newest row / close)
+- [x] `extension.js` step 6 (after the section; destroyed first); fallback `Main.panel.toggleCalendar()`
+- [x] README (status, files, recovery), ARCHITECTURE, DESIGN §2.4 + DD-10…12, CLAUDE.md pure-module list
+- [x] `tools/headless/` automated test harness + `test-phase4.sh` (63 checks)
 
-Checklist
-- [ ] Before: note `gsettings get org.gnome.shell.keybindings toggle-message-tray`
-- [ ] Enabled: Super+V opens the menu with first row focused; again → closes (FR-8)
-- [ ] Enabled: Super+M still opens notifications
-- [ ] Disabled: `toggle-message-tray` equals the "before" value exactly (FR-10)
-- [ ] Crash simulation: enable, kill the nested shell, restart → value still restorable; disable restores the original
-- [ ] Changing `toggle-shortcut` while enabled re-registers and restores the freed accelerator
+Checklist — verified 2026-12-13 by `bash tools/headless/test-phase4.sh`
+(headless GNOME Shell 50.1, private bus, throwaway dconf; keys sent by a
+Clutter virtual keyboard *inside* that shell, so real Super+V/Super+M were
+exercised without touching the desktop). All 63 checks PASS.
+- [x] `gjs -m tests/run.js` passes: 55/55
+- [x] Syntax check passes (`node --check` on `.mjs` copies of the 4 changed modules)
+- [x] Enums/methods exist in GNOME 50 typelibs: `Meta.KeyBindingFlags.IGNORE_AUTOREPEAT`, `Meta.KeyBindingAction.NONE`, `Shell.ActionMode.POPUP/NORMAL/OVERVIEW`, `Gio.Settings.get_default_value/reset`, `Meta.Display.add_keybinding`
+- [x] No `JS ERROR` / no "could not register the keyboard shortcut"; binding allowed in modes 131 (NORMAL|OVERVIEW|POPUP)
+- [x] Before enable: `toggle-message-tray` = `['<Super>v', '<Super>m']` (default, dconf empty)
+- [x] Enabled: `toggle-message-tray` = `['<Super>m']`; backup = original; flag `true`
+- [x] Disabled: list back to default and `dconf read` empty (reset, FR-10); flag `false`, backup `[]`
+- [x] 3× disable/enable: same values each time, no errors
+- [x] Shortcut changed to `<Super><Shift>v` while enabled: `<Super>v` given back to GNOME; new keys open/close with focus; Super+V then behaves as GNOME's (FR-9 groundwork)
+- [x] Super+V opens the menu with the newest row focused; Down moves; Enter copies, closes, item moves to top; Super+V again closes (FR-8, FR-7, FR-3). Screenshot `phase4-menu-open.png`
+- [x] Super+M still opens the menu, with GNOME's focus (not ours); Escape closes
+- [x] Empty history: Super+V focuses the 👁 button (screenshot `phase4-menu-empty.png`)
+- [x] Crash simulation: `kill -9` the shell → flag/backup intact; restart → backup reused (not overwritten with `['<Super>m']`); disable restores the default exactly
+- [ ] Real session: Super+V/Super+M on the real desktop; after disable, `dconf read /org/gnome/shell/keybindings/toggle-message-tray` is empty (deferred to final real-session test)
 
 ## Phase 5 — Preferences window
 

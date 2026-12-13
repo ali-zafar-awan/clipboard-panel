@@ -23,6 +23,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ClipboardMonitor} from './clipboardMonitor.js';
 import {HistoryStore} from './historyStore.js';
+import {ShortcutTakeover} from './keybinding.js';
 import {ClipboardSection} from './ui/clipboardSection.js';
 
 export default class ClipboardPanelExtension extends Extension {
@@ -63,6 +64,21 @@ export default class ClipboardPanelExtension extends Extension {
             this._section = null;
         }
 
+        // 6. Super+V (FR-8, FR-10). Takes our shortcut out of GNOME's
+        //    toggle-message-tray (backed up first, crash-safe) and registers
+        //    ours. Without our column, fall back to GNOME's own behaviour
+        //    (open the date menu) so the shortcut never goes dead.
+        this._shortcut = new ShortcutTakeover({
+            settings: this._settings,
+            onActivate: () => {
+                if (this._section)
+                    this._section.toggleMenu();
+                else
+                    Main.panel.toggleCalendar();
+            },
+        });
+        this._shortcut.enable();
+
         // Lifecycle messages only — never clipboard content. Removed in
         // Phase 6 (EGO reviewers dislike chatty logs).
         console.log(`${this.metadata.uuid}: enabled`);
@@ -70,6 +86,11 @@ export default class ClipboardPanelExtension extends Extension {
 
     disable() {
         // Reverse order of enable().
+
+        // 6. Shortcut: unregister ours, restore GNOME's toggle-message-tray.
+        //    Runs on every lock too, so Super+V is GNOME's again while locked.
+        this._shortcut?.destroy();
+        this._shortcut = null;
 
         // 5. UI. destroy() also removes the column from the date menu and
         //    disconnects its store listener and settings binding.

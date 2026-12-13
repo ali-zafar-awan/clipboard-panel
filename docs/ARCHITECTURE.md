@@ -37,10 +37,11 @@ is why this cannot be a separate app.
 | `mimeTypes.js` | Sensitive-hint detection, choose a text MIME type | **none (pure)** | 2 |
 | `sanitize.js` | One-line safe preview text; error description without message | **none (pure)** | 2 |
 | `historyStore.js` | In-memory list: add/dedupe/pin/remove/clear/max/expiry, change listeners | **none (pure)** | 2 |
+| `accelerators.js` | Compare shortcut strings (aliases, case, modifier order); remove ours from a list | **none (pure)** | 4 |
 | `clipboardMonitor.js` | Listens to `Meta.Selection`, applies filters, reads text with a byte cap | Shell | 2 |
 | `ui/clipboardSection.js` | The third column: header, private toggle, Clear all, list, empty state, keyboard handling | Shell | 3 |
 | `ui/clipboardItem.js` | One row: preview label, (pin), delete | Shell | 3 |
-| `keybinding.js` | Crash-safe takeover of Super+V from `toggle-message-tray`; registers our binding | Shell | 4 |
+| `keybinding.js` | `ShortcutTakeover`: crash-safe takeover of Super+V from `toggle-message-tray`; registers our binding; calls back `onActivate` | Shell | 4 |
 | `prefs.js` | Adw preferences window, shortcut editor | GTK/Adw only | 5 |
 | `expiry.js` | Periodic expiry timer (only when `expiry-minutes` > 0) | Shell (GLib) | 6 |
 | `storage.js` | libsecret load/save/clear; created only when `persist-history` is on | Shell (Secret) | 6 |
@@ -55,7 +56,7 @@ is why this cannot be a separate app.
 extension.js ──► clipboardMonitor.js ──► mimeTypes.js, sanitize.js
             ──► historyStore.js ───────► sanitize.js
             ──► ui/clipboardSection.js ─► ui/clipboardItem.js ─► sanitize.js
-            ──► keybinding.js
+            ──► keybinding.js ─────────► accelerators.js
             ──► expiry.js
             ──► storage.js
 ```
@@ -81,7 +82,7 @@ removes its timers and actors, and drops references.
 | 3 | settings → store wiring (`changed::max-items`) | disconnect settings handlers |
 | 4 | `monitor = new ClipboardMonitor(...)`; `start()` | `monitor.destroy()` (cancels read + timeout) |
 | 5 | (3) `section = new ClipboardSection(...)`, inserted into date menu | `section.destroy()` (removes column) |
-| 6 | (4) `keybinding.enable()` | `keybinding.disable()` (restores `toggle-message-tray`) |
+| 6 | (4) `shortcut = new ShortcutTakeover({settings, onActivate})`; `enable()` | `shortcut.destroy()` (unregisters, restores `toggle-message-tray`) |
 | 7 | (6) `expiry.start()` | `expiry.destroy()` |
 
 GNOME calls `disable()` on lock, logout, toggle-off and uninstall, so this
@@ -100,7 +101,11 @@ cycle can run many times in one session (NFR-1).
 | `St.Clipboard.set_content(type, mimetype, bytes)` | | images (Phase 7) |
 | `Main.sessionMode.isLocked` | boolean | lock guard |
 | `Shell.WindowTracker.get_default().get_window_app(win)` | → `Shell.App` | ignored apps |
-| `Main.wm.addKeybinding(name, settings, flags, modes, handler)` / `removeKeybinding(name)` | | shortcut (Phase 4) |
+| `Main.wm.addKeybinding(name, settings, flags, modes, handler)` → `Meta.KeyBindingAction` (`NONE` = failed) / `removeKeybinding(name)` | | shortcut (Phase 4) |
+| `Meta.KeyBindingFlags.IGNORE_AUTOREPEAT`; `Shell.ActionMode.NORMAL \| OVERVIEW \| POPUP` | same flags/modes as GNOME's `toggle-message-tray` (windowManager.js) | shortcut (Phase 4) |
+| `Gio.Settings.get_default_value(key)` / `reset(key)` | | restore GNOME's key to "default" state (Phase 4) |
+| `PopupMenu.toggle()`, `.isOpen`; indicator `.mapped`, `.reactive` | same guards as `Panel._toggleMenu` | Super+V toggle (Phase 4) |
+| `Main.panel.toggleCalendar()` | public | shortcut fallback when the column isn't attached |
 | `Main.extensionManager.lookup(uuid).stateObj` | extension instance | debugging in Looking Glass |
 
 ### GNOME internals we touch (keep this list short)
@@ -141,6 +146,7 @@ IDs are not persisted; they're reassigned on load.
 
 | Level | What | How |
 |---|---|---|
-| Unit | `historyStore`, `sanitize`, `mimeTypes` | `gjs -m tests/run.js` (no Shell needed) |
-| Integration (manual) | monitor, UI, keybinding, storage | `bash tools/nested-session.sh` (devkit + throwaway dconf), Looking Glass (`Alt+F2`, `lg`) |
+| Unit | `historyStore`, `sanitize`, `mimeTypes`, `accelerators` | `gjs -m tests/run.js` (no Shell needed) |
+| Integration (automated) | keybinding, UI keyboard flow, enable/disable, crash recovery | `bash tools/headless/test-phase4.sh`: headless Shell, private bus, throwaway dconf, test-only `unsafe-helper` extension so `org.gnome.Shell.Eval` works; keys via a Clutter virtual keyboard inside that shell; screenshots via `Shell.Screenshot` |
+| Integration (manual) | look and feel, real apps | `bash tools/nested-session.sh` (devkit + throwaway dconf), Looking Glass (`Alt+F2`, `lg`) |
 | Real session | final check | after nested checks pass; watch `journalctl -f -o cat /usr/bin/gnome-shell` |

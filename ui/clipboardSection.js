@@ -53,6 +53,7 @@ export const ClipboardSection = GObject.registerClass({
 
         this._store = store;
         this._settings = settings;
+        this._dateMenu = null;
         this._menu = null;
 
         this._buildPlaceholder();
@@ -113,8 +114,27 @@ export const ClipboardSection = GObject.registerClass({
             return false;
 
         calendarArea.add_child(this);
+        this._dateMenu = dateMenu;
         this._menu = dateMenu.menu;
         return true;
+    }
+
+    /**
+     * Open the date menu with the newest item focused, or close it if it's
+     * open (FR-8). Called by the keyboard shortcut. Mirrors GNOME's own
+     * Panel.toggleCalendar(), but puts focus in our column instead of on
+     * the first focusable widget of the menu.
+     */
+    toggleMenu() {
+        const indicator = this._dateMenu;
+        // Same guards as GNOME: the clock may be hidden or insensitive in
+        // some session modes, and then its menu must not open.
+        if (!indicator?.mapped || !indicator.reactive)
+            return;
+
+        this._menu.toggle();
+        if (this._menu.isOpen)
+            this.focusFirstItem();
     }
 
     /** Give keyboard focus to the newest item (or the header if empty). */
@@ -255,6 +275,7 @@ export const ClipboardSection = GObject.registerClass({
 
         this._store = null;
         this._settings = null;
+        this._dateMenu = null;
         this._menu = null;
     }
 });

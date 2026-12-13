@@ -4,9 +4,10 @@ A private clipboard history for GNOME Shell, built into the date/notification
 panel. Press **Super + V** (or click the clock) to see what you copied
 recently; click an item to copy it again.
 
-> **Status:** Phase 3 of 6. Click the clock: a "Clipboard" column shows
-> your recent copies. Click one (or press Enter) to copy it again. The
-> Super + V shortcut arrives in Phase 4.
+> **Status:** Phase 4 of 6. Press **Super + V** (or click the clock): a
+> "Clipboard" column shows your recent copies with the newest one focused.
+> Press Enter (or click) to copy it again. Super + M still opens
+> notifications. Preferences arrive in Phase 5.
 
 - UUID: `clipboard-panel@ali-zafar-awan.github.io`
 - Supports: GNOME Shell 50 (ES-module extension format)
@@ -41,19 +42,22 @@ recently; click an item to copy it again.
 | `historyStore.js` | In-memory history: dedupe, pin, delete, clear, max size, expiry |
 | `mimeTypes.js` | Detects password-manager hints; picks the text format |
 | `sanitize.js` | Safe one-line previews; error descriptions without content |
+| `accelerators.js` | Compares shortcut strings (`<Super>v` = `<super>V` = `<Mod4>v`) |
+| `keybinding.js` | Super+V: crash-safe takeover from GNOME's `toggle-message-tray` |
 | `ui/clipboardSection.js` | The "Clipboard" column in the date menu |
 | `ui/clipboardItem.js` | One row: preview text and delete button |
 | `stylesheet.css` | Sizes and spacing only; colours come from the theme |
 | `schemas/*.gschema.xml` | Every setting, with types, ranges and defaults |
 | `tests/` | Unit tests for the pure modules |
-| `tools/nested-session.sh` | Development helper: safe nested GNOME Shell |
+| `tools/nested-session.sh` | Development helper: safe nested GNOME Shell (window) |
+| `tools/headless/` | Development helper: scripted tests in a headless, isolated GNOME Shell |
 
-More modules arrive in later phases (keybinding, prefs, storage).
+More modules arrive in later phases (prefs, expiry, storage).
 
 ## Unit tests
 
-The history, sanitizing and MIME logic have no GNOME dependencies, so they
-run in a normal terminal:
+The history, sanitizing, MIME and shortcut-comparison logic have no GNOME
+dependencies, so they run in a normal terminal:
 
 ```bash
 gjs -m tests/run.js
@@ -77,6 +81,23 @@ ln -sfn /run/media/ali-zafar-awan/Data/Clipboard \
 # 2. Compile the settings schema (repeat after every schema edit)
 glib-compile-schemas /run/media/ali-zafar-awan/Data/Clipboard/schemas/
 ```
+
+## Automated tests in a headless shell
+
+No window, no effect on your desktop. Starts an isolated GNOME Shell in
+memory, runs every Phase 4 check (including real Super+V / Super+M key
+presses and a simulated crash) and prints PASS/FAIL:
+
+```bash
+bash tools/headless/test-phase4.sh
+```
+
+Screenshots of the menu are saved to `$XDG_RUNTIME_DIR/clipboard-panel-shots/`.
+For poking around by hand: `bash tools/headless/start.sh`, then
+`source tools/headless/env.sh` and use `check` or `ev 'JavaScript'`;
+`bash tools/headless/stop.sh` when done. The sandbox uses a test-only helper
+extension (`tools/headless/unsafe-helper@test.local`) that turns on GNOME's
+"unsafe mode"; it is never installed in your real session.
 
 ## Test safely in a nested session
 
@@ -140,6 +161,13 @@ gsettings set org.gnome.shell disable-user-extensions true
 
 # Restore GNOME's original Super+V / Super+M behaviour if it was lost:
 gsettings reset org.gnome.shell.keybindings toggle-message-tray
+# ...and clear the extension's backup of it, so it doesn't restore an old value:
+gsettings --schemadir ~/.local/share/gnome-shell/extensions/clipboard-panel@ali-zafar-awan.github.io/schemas \
+  reset org.gnome.shell.extensions.clipboard-panel message-tray-binding-saved
 ```
+
+While the extension is enabled, GNOME's `toggle-message-tray` is
+intentionally missing `<Super>v` (it's ours). It is put back on disable,
+which also happens on every screen lock.
 
 Then log out and back in (Ctrl+Alt+F1 or F2 returns to the graphical login).

@@ -19,9 +19,11 @@
 // the modules themselves. See docs/ARCHITECTURE.md §3 for the full order.
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ClipboardMonitor} from './clipboardMonitor.js';
 import {HistoryStore} from './historyStore.js';
+import {ClipboardSection} from './ui/clipboardSection.js';
 
 export default class ClipboardPanelExtension extends Extension {
     enable() {
@@ -48,6 +50,19 @@ export default class ClipboardPanelExtension extends Extension {
         });
         this._monitor.start();
 
+        // 5. UI: the "Clipboard" column in the date menu. If GNOME's layout
+        //    ever changes so we can't find where to put it, keep recording
+        //    but skip the UI rather than break the Shell.
+        this._section = new ClipboardSection({
+            store: this._store,
+            settings: this._settings,
+        });
+        if (!this._section.attach(Main.panel.statusArea.dateMenu)) {
+            console.warn(`${this.metadata.uuid}: date menu layout not recognised; clipboard column not shown`);
+            this._section.destroy();
+            this._section = null;
+        }
+
         // Lifecycle messages only — never clipboard content. Removed in
         // Phase 6 (EGO reviewers dislike chatty logs).
         console.log(`${this.metadata.uuid}: enabled`);
@@ -55,6 +70,11 @@ export default class ClipboardPanelExtension extends Extension {
 
     disable() {
         // Reverse order of enable().
+
+        // 5. UI. destroy() also removes the column from the date menu and
+        //    disconnects its store listener and settings binding.
+        this._section?.destroy();
+        this._section = null;
 
         // 4. Stop listening first, so nothing new arrives while tearing down.
         this._monitor?.destroy();

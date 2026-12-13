@@ -9,42 +9,56 @@ Structure lives in [ARCHITECTURE.md](ARCHITECTURE.md); requirements in
 ### Layout (D-1: third column)
 
 ```
-┌───────────────────── date menu (opens from clock or Super+V) ─────────────────────┐
-│ Notifications          │  Saturday, December 13 │  Clipboard        [👁] [Clear all] │
-│ ┌────────────────────┐ │  ┌──────────────────┐  │ ┌────────────────────────────────┐ │
-│ │ …                  │ │  │   calendar       │  │ │ git commit -m "fix: dedupe…"  ✕│ │
-│ │                    │ │  │                  │  │ ├────────────────────────────────┤ │
-│ │                    │ │  └──────────────────┘  │ │ https://gjs.guide/extensions/ ✕│ │
-│ │                    │ │  Events / Clocks /     │ ├────────────────────────────────┤ │
-│ │                    │ │  Weather cards         │ │ Hello world                   ✕│ │
-│ └────────────────────┘ │                        │ └────────────────────────────────┘ │
-└───────────────────────────────────────────────────────────────────────────────────┘
+┌───────────────────── date menu (opens from clock or Super+V) ──────────────────┐
+│ Notifications          │  Saturday, December 13 │ Clipboard                [👁] │
+│ ┌────────────────────┐ │  ┌──────────────────┐  │ Recording paused  (private)  │
+│ │ …                  │ │  │   calendar       │  │ ┌──────────────────────────┐ │
+│ │                    │ │  │                  │  │ │ git commit -m "fix: de… ✕│ │
+│ │                    │ │  └──────────────────┘  │ └──────────────────────────┘ │
+│ │                    │ │  Events / Clocks /     │ ┌──────────────────────────┐ │
+│ │                    │ │  Weather cards         │ │ Hello world             ✕│ │
+│ └────────────────────┘ │                        │ └──────────────────────────┘ │
+│ [Clear]                │                        │ [Clear]                      │
+└────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- Column width ~360 px; the list scrolls (`St.ScrollView`) with the menu's
-  maximum height.
-- **Header:** title "Clipboard"; a private-mode toggle (icon
-  `view-conceal-symbolic` when on, `view-reveal-symbolic` when off; tooltip
-  text explains); "Clear all" button (disabled when nothing to clear).
-- **Row:** one `St.Button` (focusable) holding a single-line `St.Label`
-  (`toDisplayText`, ellipsized at the end) and a small delete button
-  (`edit-delete-symbolic` / `window-close-symbolic`). Pin button added in
-  Phase 7.
-- **Empty states:** "Nothing copied yet"; when private mode is on:
-  "Private mode is on — copies aren't recorded".
-- **Native look (NFR-4):** reuse GNOME style classes where they fit
-  (e.g. the message-list/"events" button look) and only add our own classes
-  for sizing: `.clipboard-panel-column`, `.clipboard-panel-item`, etc.
-  No hard-coded colours.
+As built in Phase 3 (`ui/clipboardSection.js`, `ui/clipboardItem.js`):
+
+- **Column:** `St.Widget` with a `BinLayout` (placeholder layered under the
+  content, exactly like GNOME's `CalendarMessageList`), style classes
+  `message-list clipboard-panel-column`, width 24em, separator moved to its
+  left edge. The list scrolls (`St.ScrollView`, overlay scrollbars, `vfade`).
+- **Header:** bold title "Clipboard"; status line "Recording paused" shown
+  only in private mode; a round toggle button (`toggle_mode`) bound two-way
+  to `private-mode` with `settings.bind()`. Icon `view-reveal-symbolic`
+  (recording) / `view-conceal-symbolic` (private).
+- **Row (`ClipboardItem`):** a focusable `St.Button` with GNOME's `message`
+  class (the notification card look), containing a one-line `St.Label`
+  (`toDisplayText`, markup off, single-line, ellipsized) and a round
+  delete button (`window-close-symbolic`). As in GNOME's notifications, the
+  delete button is not in the keyboard focus chain; Delete/Backspace on the
+  row removes it. Pin button added in Phase 7.
+- **Controls:** "Clear" at the bottom, same classes and position as
+  GNOME's notification "Clear"; hidden when the list is empty, insensitive
+  when only pinned items remain.
+- **Empty states (placeholder, `message-list-placeholder` with
+  `edit-paste-symbolic`):** "No clipboard history", or "Private mode is on".
+- **Native look (NFR-4):** colours/borders/hover/focus all come from
+  GNOME's own classes (`message-list`, `message`, `button`,
+  `message-list-controls`, `message-list-clear-button`,
+  `message-list-placeholder`). `stylesheet.css` sets only sizes/spacing.
+- **Rebuild strategy:** on every store change all rows are recreated (≤200
+  small actors). The focused row index is remembered so focus moves to the
+  next row after a keyboard delete.
 
 ### Keyboard map (FR-7, FR-8)
 
 | Key | Where | Action |
 |---|---|---|
 | Super + V | anywhere | Toggle date menu; when opening, focus first clipboard row |
-| Up / Down | list | Move focus between rows (wraps to header at top) |
+| Up / Down | list | Move focus between rows (GNOME's `navigate_from_event`, no custom code) |
 | Enter / Space | row | Copy item to clipboard, close menu |
-| Delete | row | Remove item, focus moves to the next row |
+| Delete / Backspace | row | Remove item, focus moves to the next row |
 | Escape | menu | Close menu (GNOME's PopupMenu default) |
 | Tab | menu | Standard focus chain (header buttons ↔ list ↔ other columns) |
 

@@ -4,9 +4,9 @@ A private clipboard history for GNOME Shell, built into the date/notification
 panel. Press **Super + V** (or click the clock) to see what you copied
 recently; click an item to copy it again.
 
-> **Status:** Phase 2 of 6. The extension records clipboard text in memory
-> (with all privacy filters), but has no UI yet; inspect it with Looking
-> Glass (see below).
+> **Status:** Phase 3 of 6. Click the clock: a "Clipboard" column shows
+> your recent copies. Click one (or press Enter) to copy it again. The
+> Super + V shortcut arrives in Phase 4.
 
 - UUID: `clipboard-panel@ali-zafar-awan.github.io`
 - Supports: GNOME Shell 50 (ES-module extension format)
@@ -41,11 +41,14 @@ recently; click an item to copy it again.
 | `historyStore.js` | In-memory history: dedupe, pin, delete, clear, max size, expiry |
 | `mimeTypes.js` | Detects password-manager hints; picks the text format |
 | `sanitize.js` | Safe one-line previews; error descriptions without content |
+| `ui/clipboardSection.js` | The "Clipboard" column in the date menu |
+| `ui/clipboardItem.js` | One row: preview text and delete button |
+| `stylesheet.css` | Sizes and spacing only; colours come from the theme |
 | `schemas/*.gschema.xml` | Every setting, with types, ranges and defaults |
 | `tests/` | Unit tests for the pure modules |
 | `tools/nested-session.sh` | Development helper: safe nested GNOME Shell |
 
-More modules arrive in later phases (UI, keybinding, prefs, storage).
+More modules arrive in later phases (keybinding, prefs, storage).
 
 ## Unit tests
 
@@ -85,6 +88,14 @@ bash tools/nested-session.sh         # opens GNOME Shell in a window
 The nested shell uses a private D-Bus session and a throwaway settings
 database, so nothing it does can affect your real desktop.
 
+> **Use GNOME Terminal (Ctrl + Alt + T), not VS Code's terminal.** VS Code
+> installed as a snap changes the environment of its terminal:
+> `GDK_BACKEND=x11` stops the devkit window from opening, and
+> `GSETTINGS_BACKEND=keyfile` makes **every `gsettings` command typed there
+> read/write a private file instead of your real settings**. The script
+> cleans these variables itself, but other commands in this README
+> (especially Recovery) only work from a normal terminal.
+
 Wayland can't reload GNOME Shell in place, so to pick up code changes, type
 `exit` and run the script again.
 
@@ -117,7 +128,8 @@ gsettings --schemadir ~/.local/share/gnome-shell/extensions/clipboard-panel@ali-
 
 ## Recovery
 
-If the extension ever misbehaves in your real session:
+If the extension ever misbehaves in your real session (run these in GNOME
+Terminal or a TTY, **not** VS Code's terminal; see the note above):
 
 ```bash
 # From a terminal, or a TTY (Ctrl+Alt+F3, log in):

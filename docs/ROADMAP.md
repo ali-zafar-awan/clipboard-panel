@@ -11,18 +11,18 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 
 | | |
 |---|---|
-| **Current phase** | Phase 2: code complete, waiting for the user's nested-session test |
-| **Next action** | After the user reports Phase 1 + Phase 2 nested results (and any fixes), start Phase 3 (UI) |
-| **Waiting on user** | Phase 1 and Phase 2 nested-session checklists below |
+| **Current phase** | Phases 1–3 verified in the nested session (2026-12-13); Phase 4 next |
+| **Next action** | Phase 4: `keybinding.js` (crash-safe Super+V takeover, DESIGN §2.4). Test keybinding in nested session (its dconf is throwaway) |
+| **Waiting on user** | Nothing. Deferred to final real-session test: lock/unlock (D-2), disable while menu open |
 | Last updated | 2026-12-13 |
 
 ## Phase overview
 
 | Phase | Goal | Status |
 |---|---|---|
-| 1 | Skeleton: loads and unloads cleanly | Code done; awaiting user test |
-| 2 | Clipboard monitoring + in-memory history | Code done; awaiting user test |
-| 3 | UI: third column in the date menu | Not started |
+| 1 | Skeleton: loads and unloads cleanly | Done (lock test deferred) |
+| 2 | Clipboard monitoring + in-memory history | Done |
+| 3 | UI: third column in the date menu | Done |
 | 4 | Super + V keybinding (crash-safe takeover) | Not started |
 | 5 | Preferences window (GTK4 + Adw) | Not started |
 | 6 | Security features + optional keyring persistence | Not started |
@@ -48,11 +48,12 @@ Checklist
 - [x] Schema compiles with `glib-compile-schemas --strict schemas/`
 - [x] `metadata.json` is valid JSON
 - [x] `bash -n tools/nested-session.sh` passes
-- [ ] User installed `mutter-dev-bin` and linked the folder into `~/.local/share/gnome-shell/extensions/`
-- [ ] Nested session: log shows `…: enabled`, no `JS ERROR`
-- [ ] `gnome-extensions info` (in `[nested]` prompt) reports **ACTIVE**
+- [x] `mutter-dev-bin` installed; folder linked into `~/.local/share/gnome-shell/extensions/` (2026-12-13)
+- [x] Nested session: log shows `…: enabled`, no `JS ERROR` (2 runs, 2026-12-13)
+- [x] Fixed: devkit window failed from VS Code's snap terminal (`GDK_BACKEND=x11`); script now unsets it
+- [x] `gnome-extensions info` (in `[nested]` prompt) reports **ACTIVE**
 - [ ] 3× disable/enable cycles: matching log lines, no errors
-- [ ] Super+L lock → `disabled`; unlock → `enabled` (confirms D-2 wipe-on-lock)
+- [ ] Lock → `disabled`; unlock → `enabled` (confirms D-2). **Deferred to the real session**: locking doesn't work in the nested session (no GDM/AccountsService), and Super+L locks the REAL screen. Note: GNOME itself empties the clipboard on lock (screenShield.js `lock()`).
 
 ## Phase 2 — Clipboard monitoring + in-memory history
 
@@ -70,14 +71,14 @@ Checklist
 - [x] Syntax check of Shell-side modules passes (`node --check` on `.mjs` copies)
 - [x] No `console.*` call anywhere prints clipboard text (grep review: 4 calls, all UUID / `describeError` / stack only)
 - [x] No forbidden APIs (`eval`, `new Function`, subprocess, network, `ByteArray`, `Lang`)
-- [ ] Nested: extension loads with Phase 2 code, no `JS ERROR`
-- [ ] Nested: copy text 3× (Looking Glass `St.Clipboard…set_text`, or an app) → Looking Glass
+- [x] Nested: extension loads with Phase 2 code, no `JS ERROR`
+- [ ] Nested: copy text 3× (from an app started at the `[nested]` prompt with `WAYLAND_DISPLAY=wayland-1`; Alt+F2/Looking Glass is caught by the REAL desktop) → Looking Glass
       `Main.extensionManager.lookup('clipboard-panel@ali-zafar-awan.github.io').stateObj._store.items.map(i => i.text)`
       shows them newest first
-- [ ] Nested: copying the same text again moves it to the top (no duplicate)
-- [ ] Nested: copy > 100 KiB → not recorded, no error
-- [ ] Nested: `private-mode` true (`gsettings set …` in `[nested]` prompt) → copies not recorded
-- [ ] Nested: change `max-items` to 3 → list trims to 3
+- [x] Nested: copying the same text again moves it to the top (no duplicate)
+- [x] Nested: copy > 100 KiB (200 KiB file) → not recorded, no error
+- [x] Nested: private mode on → copies not recorded (tested via the header toggle)
+- [x] Nested: change `max-items` to 3 → only the 3 newest kept
 - [ ] Nested: 3× disable/enable → no errors; history empty after re-enable
 - [x] Sensitive hint: unit-tested (`tests/mimeTypes.test.js`)
 - [ ] Optional: real KeePassXC copy is not recorded
@@ -85,21 +86,34 @@ Checklist
 ## Phase 3 — UI in the date menu
 
 Deliverables
-- [ ] `ui/clipboardSection.js`, `ui/clipboardItem.js`, `stylesheet.css`
-- [ ] Column inserted into `calendarArea`; removed and destroyed on disable
-- [ ] Header: title, private-mode toggle, Clear all
-- [ ] Rows: sanitized preview, delete button; empty states
-- [ ] Click/Enter copies back (`St.Clipboard.set_text`) and closes the menu
-- [ ] Keyboard: Up/Down, Enter, Delete, Escape
+- [x] `ui/clipboardSection.js`, `ui/clipboardItem.js`, `stylesheet.css`
+- [x] Column inserted into `calendarArea`; removed and destroyed on disable
+- [x] Header: title, status line, private-mode toggle; "Clear" at the bottom (GNOME layout)
+- [x] Rows: sanitized preview, delete button; empty states
+- [x] Click/Enter copies back (`St.Clipboard.set_text`) and closes the menu
+- [x] Keyboard: Up/Down (GNOME focus navigation), Enter/Space, Delete/Backspace, Escape
+- [x] `extension.js`: section created after the monitor, destroyed first; layout-not-found fallback
 
 Checklist
-- [ ] Opening from the clock shows the column (FR-1)
-- [ ] Copy back works and pastes the exact original text (FR-3), including multi-line text
-- [ ] Delete one / Clear all (keeps pinned) (FR-4, FR-5)
-- [ ] Malicious-text test: `<b>bold</b>`, `&amp;`, U+202E text, 10 000-char line, emoji → shown literally, one line, truncated (SEC-10)
-- [ ] Light, dark and high-contrast themes look native (NFR-4)
+- [x] Syntax check passes; 46/46 unit tests still pass
+- [x] All widget properties/functions used exist in GNOME 50 typelibs (22/22 checked)
+- [x] Nested: no `JS ERROR` on enable; no "layout not recognised" warning (column attached)
+- [x] Opening from the clock shows the column (FR-1), native look in dark mode (screenshot 2026-12-13 17:58)
+- [x] Real app copies are recorded (devkit forwarded host clipboard; nested gnome-text-editor copies)
+- [x] Fixed: private-mode button icon too large; `icon-size: 16px` (confirmed after disable/enable reloaded the stylesheet)
+- [x] Keyboard: arrows move between rows, Delete removes and focus moves on, Enter copies and closes, Escape closes (FR-7)
+- [x] Header 👁 toggle pauses recording and shows "Recording paused" (SEC-8)
+- [ ] Private-mode toggle in the header changes `private-mode` (and vice versa via gsettings)
+- [x] Copy back works: clicked `Hello world` row, Ctrl+V in nested editor pasted it (FR-3)
+- [x] Copy back of multi-line text (~5 KB, 4 lines) pastes all lines exactly
+- [x] Copy-back is re-recorded and moves the item to the top (dedupe, FR-6)
+- [x] Delete one (button and Delete key) / Clear all (FR-4, FR-5); pinned-keeping is unit-tested, UI comes in Phase 7
+- [x] Malicious-text test: `<b>bold?</b>` and `&amp;` literal, U+202E stripped (not reversed), multi-line 5 KB item on one line with "…" (SEC-10, screenshots 2026-12-13)
+- [ ] Emoji preview check (optional)
+- [x] Matches GNOME's own columns in the Yaru theme (Ubuntu's shell stays dark even with color-scheme=default); high contrast not checked
 - [ ] Column missing-parent fallback doesn't crash (simulate in Looking Glass)
-- [ ] 3× disable/enable with the menu open and closed → no leftover column, no errors
+- [x] disable/enable (menu closed) → column removed and re-added empty, no errors (1 cycle, 18:12)
+- [ ] disable while the menu is open → menu closes, no errors
 
 ## Phase 4 — Super + V keybinding
 

@@ -1,0 +1,86 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * stylesheet.css — loaded automatically by GNOME Shell while the extension
+ * is enabled, and unloaded when it is disabled.
+ *
+ * Only sizes and spacing live here. Colours, borders, fonts and hover/focus
+ * states come from the theme through GNOME's own classes (message-list,
+ * message, button…), so light, dark and high-contrast all work (NFR-4).
+ */
+
+/* --- The column -----------------------------------------------------------
+ * "message-list" gives us the theme's separator colour. GNOME draws that
+ * border on the right of the notification list; our column sits at the far
+ * right, so move it to our left edge instead. */
+
+.message-list.clipboard-panel-column {
+  width: 24em;
+}
+
+.message-list.clipboard-panel-column:ltr {
+  margin-right: 0;
+  margin-left: 6px;
+  padding-right: 0;
+  padding-left: 6px;
+  border-right-width: 0;
+  border-left-width: 1px;
+}
+
+.message-list.clipboard-panel-column:rtl {
+  margin-left: 0;
+  margin-right: 6px;
+  padding-left: 0;
+  padding-right: 6px;
+  border-left-width: 0;
+  border-right-width: 1px;
+}
+
+/* --- Header --------------------------------------------------------------- */
+
+.clipboard-panel-header {
+  padding: 6px 6px 9px 12px;
+  spacing: 6px;
+}
+
+.clipboard-panel-title {
+  font-weight: bold;
+}
+
+.clipboard-panel-status {
+  font-size: 0.9em;
+}
+
+.clipboard-panel-private-button {
+  padding: 8px;
+  border-radius: 999px;
+}
+
+/* Without this the icon inherits a large size from the theme's button
+ * styles; 16px matches GNOME's other round icon buttons. */
+.clipboard-panel-private-button StIcon {
+  icon-size: 16px;
+}
+
+/* --- List ----------------------------------------------------------------- */
+
+.clipboard-panel-list {
+  spacing: 6px;
+  padding: 0 6px;
+}
+
+.message.clipboard-panel-item {
+  padding: 6px 6px 6px 12px;
+}
+
+.clipboard-panel-item-box {
+  spacing: 6px;
+}
+
+.clipboard-panel-delete-button {
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.clipboard-panel-delete-button StIcon {
+  icon-size: 16px;
+}

@@ -16,6 +16,18 @@
 
 set -euo pipefail
 
+# --- Clean environment ------------------------------------------------------
+# Some terminals (notably VS Code installed as a snap) inject variables that
+# break a nested GNOME Shell:
+#   GDK_BACKEND=x11         -> the devkit window tries the NESTED shell's
+#                              private X server and fails ("Invalid
+#                              MIT-MAGIC-COOKIE-1 key", "Failed to open display")
+#   GSETTINGS_BACKEND=keyfile -> settings go to a text file instead of dconf,
+#                              so the nested shell wouldn't behave like a real
+#                              session
+#   GIO_LAUNCHED_DESKTOP_FILE* -> make apps think they were launched by VS Code
+unset GDK_BACKEND GSETTINGS_BACKEND GIO_LAUNCHED_DESKTOP_FILE GIO_LAUNCHED_DESKTOP_FILE_PID
+
 UUID="clipboard-panel@ali-zafar-awan.github.io"
 EXT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$UUID"
 LOG="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/clipboard-panel-nested.log"

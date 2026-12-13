@@ -37,18 +37,19 @@ is why this cannot be a separate app.
 | `mimeTypes.js` | Sensitive-hint detection, choose a text MIME type | **none (pure)** | 2 |
 | `sanitize.js` | One-line safe preview text; error description without message | **none (pure)** | 2 |
 | `historyStore.js` | In-memory list: add/dedupe/pin/remove/clear/max/expiry, change listeners | **none (pure)** | 2 |
-| `accelerators.js` | Compare shortcut strings (aliases, case, modifier order); remove ours from a list | **none (pure)** | 4 |
+| `accelerators.js` | Compare shortcut strings (aliases, case, modifier order); remove ours from a list; find conflicts | **none (pure)** | 4–5 |
+| `historyCodec.js` | History ⇄ saved JSON: save limits (25 items, 256 KiB), strict validation on load | **none (pure)** | 6 |
 | `clipboardMonitor.js` | Listens to `Meta.Selection`, applies filters, reads text with a byte cap | Shell | 2 |
 | `ui/clipboardSection.js` | The third column: header, private toggle, Clear all, list, empty state, keyboard handling | Shell | 3 |
 | `ui/clipboardItem.js` | One row: preview label, (pin), delete | Shell | 3 |
 | `keybinding.js` | `ShortcutTakeover`: crash-safe takeover of Super+V from `toggle-message-tray`; registers our binding; calls back `onActivate` | Shell | 4 |
 | `prefs.js` | Entry: builds the preferences window from the pages below | GTK/Adw only | 5 |
 | `prefs/generalPage.js` | Shortcut row, private mode, limits | GTK/Adw only | 5 |
-| `prefs/privacyPage.js` | Ignored applications list | GTK/Adw only | 5 |
+| `prefs/privacyPage.js` | Ignored applications, automatic deletion, saved history | GTK/Adw only | 5–6 |
 | `prefs/shortcutDialog.js` | "Press the new shortcut" dialog, conflict check, shortcut inhibiting | GTK/Adw/Gdk only | 5 |
 | `prefs/appChooserDialog.js` | Searchable installed-apps picker | GTK/Adw only | 5 |
-| `expiry.js` | Periodic expiry timer (only when `expiry-minutes` > 0) | Shell (GLib) | 6 |
-| `storage.js` | libsecret load/save/clear; created only when `persist-history` is on | Shell (Secret) | 6 |
+| `expiry.js` | Once-a-minute expiry timer (only when `expiry-minutes` > 0); `run()` on demand | GLib | 6 |
+| `storage.js` | `HistoryStorage`: keyring load/merge, debounced save, delete when turned off, last save on disable. Imports libsecret only once `persist-history` is on | GLib/Gio, Secret (dynamic import) | 6 |
 | `stylesheet.css` | Sizes/spacing only; colours come from the theme | n/a | 3 |
 | `schemas/*.gschema.xml` | All settings | n/a | 1 |
 | `tests/` | Unit tests for pure modules (`gjs -m tests/run.js`) | none | 2 |
@@ -62,7 +63,7 @@ extension.js ──► clipboardMonitor.js ──► mimeTypes.js, sanitize.js
             ──► ui/clipboardSection.js ─► ui/clipboardItem.js ─► sanitize.js
             ──► keybinding.js ─────────► accelerators.js
             ──► expiry.js
-            ──► storage.js
+            ──► storage.js ────────────► historyCodec.js, sanitize.js
 ```
 
 - Arrows point one way only; no module imports `extension.js`.
@@ -90,12 +91,16 @@ removes its timers and actors, and drops references.
 | Order | enable() | disable() (reverse) |
 |---|---|---|
 | 1 | `settings = getSettings()` | `settings = null` |
-| 2 | `store = new HistoryStore(...)`; (6) `storage.load()` into store | (6) `storage.flush()`; `store.destroy()` |
+| 2 | `store = new HistoryStore(...)` | `store.destroy()` (this is the wipe on lock) |
 | 3 | settings → store wiring (`changed::max-items`) | disconnect settings handlers |
-| 4 | `monitor = new ClipboardMonitor(...)`; `start()` | `monitor.destroy()` (cancels read + timeout) |
-| 5 | (3) `section = new ClipboardSection(...)`, inserted into date menu | `section.destroy()` (removes column) |
-| 6 | (4) `shortcut = new ShortcutTakeover({settings, onActivate})`; `enable()` | `shortcut.destroy()` (unregisters, restores `toggle-message-tray`) |
-| 7 | (6) `expiry.start()` | `expiry.destroy()` |
+| 4 | `expiry = new Expiry(...)`; `enable()` | `expiry.destroy()` (removes timer) |
+| 5 | `storage = new HistoryStorage({..., onLoaded: expiry.run})`; `enable()` (async load if on) | `storage.destroy({locking: Main.sessionMode.isLocked})`: last save (pinned only if locking + `clear-on-lock`), cancel pending load |
+| 6 | `monitor = new ClipboardMonitor(...)`; `start()` | `monitor.destroy()` (cancels read + timeout) |
+| 7 | `section = new ClipboardSection(...)`, inserted into date menu | `section.destroy()` (removes column) |
+| 8 | `shortcut = new ShortcutTakeover({settings, onActivate})`; `enable()` | `shortcut.destroy()` (unregisters, restores `toggle-message-tray`) |
+
+The monitor is stopped before storage saves, so nothing new arrives during
+the last save; storage is destroyed before the store, so it can still read it.
 
 GNOME calls `disable()` on lock, logout, toggle-off and uninstall, so this
 cycle can run many times in one session (NFR-1).
@@ -124,6 +129,10 @@ cycle can run many times in one session (NFR-1).
 | `Gtk.accelerator_valid/name`, `Gtk.accelerator_get_default_mod_mask`, `Gdk.keyval_to_lower` | | shortcut capture (Phase 5) |
 | `Gio.SettingsSchemaSource.lookup`, `SettingsSchema.list_keys/get_key`, `SettingsSchemaKey.get_value_type/get_summary` | | conflict check (Phase 5) |
 | `Gio.AppInfo.get_all()`, `should_show()`, `get_id/get_display_name/get_icon` | (`Gio.DesktopAppInfo` moved to `GioUnix`; not used) | app chooser (Phase 5) |
+| `Secret.Service.open(Secret.Service.$gtype, null, OPEN_SESSION)` — a **private** connection, not the shared `Secret.Service.get()` | libsecret 0.21 (`gi://Secret`, imported dynamically) | storage (Phase 6): a shared connection keeps a dead session after a keyring daemon restart ("The session wrapping the secret does not exist"), so ours is dropped after a failure and retried once |
+| `service.search(schema, attrs, ALL \| LOAD_SECRETS)`, `item.get_locked()`, `item.get_secret().get_text()` | | load **without** an unlock prompt; locked = failure, never "empty" |
+| `service.store(schema, attrs, Secret.COLLECTION_DEFAULT, label, Secret.Value.new(json, -1, 'text/plain'))`, `service.clear(schema, attrs)` | | save / delete |
+| `Main.sessionMode.pushMode('unlock-dialog')` / `popMode` | what `screenShield.js` does on lock/unlock | headless tests simulate a lock exactly like GNOME |
 | `Main.extensionManager.lookup(uuid).stateObj` | extension instance | debugging in Looking Glass |
 
 ### GNOME internals we touch (keep this list short)
@@ -165,6 +174,6 @@ IDs are not persisted; they're reassigned on load.
 | Level | What | How |
 |---|---|---|
 | Unit | `historyStore`, `sanitize`, `mimeTypes`, `accelerators` | `gjs -m tests/run.js` (no Shell needed) |
-| Integration (automated) | keybinding, UI keyboard flow, enable/disable, crash recovery (`test-phase4.sh`); preferences window driven by keyboard/mouse (`test-phase5.sh`) | `bash tools/headless/test-phaseN.sh`: headless Shell, private bus, throwaway dconf, test-only `unsafe-helper` extension so `org.gnome.Shell.Eval` works; keys via a Clutter virtual keyboard inside that shell; screenshots via `Shell.Screenshot` |
+| Integration (automated) | keybinding, UI keyboard flow, enable/disable, crash recovery (`test-phase4.sh`); preferences window driven by keyboard/mouse (`test-phase5.sh`); expiry, keyring storage, lock/unlock, locked keyring, daemon restart, security greps (`test-phase6.sh`, own throwaway keyring daemon) | `bash tools/headless/test-phaseN.sh`: headless Shell, private bus, throwaway dconf, test-only `unsafe-helper` extension so `org.gnome.Shell.Eval` works; keys via a Clutter virtual keyboard inside that shell; screenshots via `Shell.Screenshot` |
 | Integration (manual) | look and feel, real apps | `bash tools/nested-session.sh` (devkit + throwaway dconf), Looking Glass (`Alt+F2`, `lg`) |
 | Real session | final check | after nested checks pass; watch `journalctl -f -o cat /usr/bin/gnome-shell` |

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// prefs/privacyPage.js — "Privacy" page: ignored applications (SEC-4).
+// prefs/privacyPage.js — "Privacy" page: ignored applications (SEC-4),
+// automatic deletion (SEC-6) and saving history in the keyring (D-3).
 //
 // GTK/Adw only (runs in the preferences process, see prefs.js).
 //
@@ -48,6 +49,8 @@ export const PrivacyPage = GObject.registerClass({
             header_suffix: addButton,
         });
         this.add(this._group);
+        this.add(this._buildExpiryGroup(settings));
+        this.add(this._buildSavedGroup(settings));
 
         this._emptyRow = new Adw.ActionRow({
             title: 'No ignored applications',
@@ -71,6 +74,55 @@ export const PrivacyPage = GObject.registerClass({
             this._addRow(this._buildAppRow(id, apps.get(id) ?? null));
         if (ids.length === 0)
             this._addRow(this._emptyRow);
+    }
+
+    _buildExpiryGroup(settings) {
+        const group = new Adw.PreferencesGroup({title: 'Automatic Deletion'});
+        const row = Adw.SpinRow.new_with_range(0, 43200, 1); // schema range
+        row.set({
+            title: 'Delete items after (minutes)',
+            subtitle: '0 means never. Pinned items are kept.',
+        });
+        row.adjustment.page_increment = 60;
+        settings.bind('expiry-minutes', row, 'value', Gio.SettingsBindFlags.DEFAULT);
+        group.add(row);
+        return group;
+    }
+
+    _buildSavedGroup(settings) {
+        const group = new Adw.PreferencesGroup({
+            title: 'Saved History',
+            description: 'Off by default: history lives only in memory and is gone when ' +
+                'you lock the screen or log out. When on, it is saved encrypted in your ' +
+                'login keyring (“Passwords and Keys”). The keyring protects the copy on ' +
+                'disk; it does not protect against programs running as you.',
+        });
+
+        const persist = new Adw.SwitchRow({
+            title: 'Save history in the keyring',
+            subtitle: 'Turning this off deletes the saved copy',
+        });
+        settings.bind('persist-history', persist, 'active', Gio.SettingsBindFlags.DEFAULT);
+
+        const pinnedOnly = new Adw.SwitchRow({
+            title: 'Save only pinned items',
+            subtitle: 'At most 25 text items are saved',
+        });
+        settings.bind('persist-pinned-only', pinnedOnly, 'active', Gio.SettingsBindFlags.DEFAULT);
+
+        const clearOnLock = new Adw.SwitchRow({
+            title: 'Keep only pinned items when locking',
+            subtitle: 'Removes unpinned items from the saved copy when the screen locks',
+        });
+        settings.bind('clear-on-lock', clearOnLock, 'active', Gio.SettingsBindFlags.DEFAULT);
+
+        group.add(persist);
+        // The two detail switches only matter while saving is on.
+        for (const row of [pinnedOnly, clearOnLock]) {
+            settings.bind('persist-history', row, 'sensitive', Gio.SettingsBindFlags.GET);
+            group.add(row);
+        }
+        return group;
     }
 
     _addRow(row) {

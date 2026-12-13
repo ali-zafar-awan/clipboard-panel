@@ -235,3 +235,52 @@ test('store: ids are never reused', () => {
     const b = store.addText('b');
     assert(b.id !== a.id, 'new item got a reused id');
 });
+
+test('store: importItems merges saved items, newest first', () => {
+    const clock = makeClock(10_000);
+    const store = new HistoryStore({now: clock.now});
+    store.addText('copied now');
+    const added = store.importItems([
+        {text: 'saved new', createdAt: 9_000, pinned: false},
+        {text: 'saved old', createdAt: 1_000, pinned: true},
+    ]);
+    assertEqual(added, 2);
+    assertEqual(texts(store), ['copied now', 'saved new', 'saved old']);
+    assert(store.items[2].pinned, 'pin kept');
+});
+
+test('store: importItems keeps this session\'s copy, adds only the pin', () => {
+    const clock = makeClock(10_000);
+    const store = new HistoryStore({now: clock.now});
+    const live = store.addText('same');
+    assertEqual(store.importItems([{text: 'same', createdAt: 1, pinned: true}]), 0);
+    assertEqual(store.length, 1);
+    assertEqual(store.items[0].id, live.id);
+    assertEqual(store.items[0].createdAt, 10_000);
+    assert(store.items[0].pinned, 'saved pin applied');
+});
+
+test('store: importItems clamps future timestamps and skips bad entries', () => {
+    const clock = makeClock(10_000);
+    const store = new HistoryStore({now: clock.now});
+    store.importItems([
+        {text: 'future', createdAt: 99_999},
+        {text: '', createdAt: 1}, {text: 7, createdAt: 1}, {text: 'no time'}, null,
+    ]);
+    assertEqual(texts(store), ['future']);
+    assertEqual(store.items[0].createdAt, 10_000);
+    assertEqual(store.importItems('not a list'), 0);
+});
+
+test('store: importItems respects maxItems and notifies once', () => {
+    const store = new HistoryStore({maxItems: 2});
+    let calls = 0;
+    store.connectChanged(() => calls++);
+    store.importItems([
+        {text: 'a', createdAt: 3}, {text: 'b', createdAt: 2}, {text: 'c', createdAt: 1, pinned: true},
+    ]);
+    assertEqual(texts(store), ['a', 'c']); // oldest unpinned evicted
+    assertEqual(calls, 1);
+    store.importItems([]);
+    assertEqual(calls, 1); // nothing changed, no notification
+});

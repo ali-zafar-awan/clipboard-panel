@@ -237,27 +237,50 @@ adds. App names/IDs are untrusted text: rows use `use_markup: false`.
 ### 2.6 Expiry (Phase 6)
 
 `expiry.js`: when `expiry-minutes > 0`, a `GLib.timeout_add_seconds(60)`
-calls `store.removeOlderThan(minutes × 60 000)`; also runs once immediately
-when the setting changes. Timer removed when set to 0 and on destroy.
+calls `store.removeOlderThan(minutes × 60 000)`. It also runs at once when
+the setting changes and when saved history has been loaded (old items may
+come back from the keyring). Timer removed when set to 0 and on destroy.
+So an item lives at most one minute past its limit. Pinned items never
+expire. Prefs: "Delete items after (minutes)" spin row, 0 = never.
 
 ### 2.7 Storage (Phase 6, D-3)
 
+As built (`storage.js` + pure `historyCodec.js`):
 - libsecret schema `org.gnome.shell.extensions.clipboard-panel.History`,
   attribute `{kind: 'history'}`, label "Clipboard Panel history",
-  default collection (login keyring).
-- Created only when `persist-history` is on; turning it off **deletes** the
-  secret (`password_clear`).
-- Save: debounced 2 s after a store change; serialises JSON (see
-  ARCHITECTURE §5); only pinned items when `persist-pinned-only`; caps:
-  text items only, ≤ 25 items and ≤ 256 KiB total, else trim oldest.
-- Load: async on enable; merged into the store (pinned preserved).
-- Lock (`disable()` while `Main.sessionMode.isLocked`): if `clear-on-lock`,
-  save a copy without unpinned items before teardown.
-- Failure (no keyring, e.g. in the nested session, or locked keyring
-  dismissed): log a code once, keep working memory-only, never crash.
+  default collection (login keyring). One item, JSON as in ARCHITECTURE §5.
+- `persist-history` off (default): libsecret is not even imported. Turning
+  it off **deletes** the item. Keyring calls run one at a time (a promise
+  queue), so a save can never land after the delete.
+- Load (async, on enable / when turned on): `search` with `ALL |
+  LOAD_SECRETS` and **without** `UNLOCK`, so the extension never shows an
+  unlock prompt. A locked item is an error, not "nothing saved" (otherwise
+  the next save would replace the real copy). Saved items are validated
+  (`decodeHistory`: anything unexpected is dropped) and merged with
+  `store.importItems()` (this session's copies win; saved pins are kept).
+- Save: 2 s after the last change (timer restarts on each change); skipped
+  if the JSON is identical to the last one written. `persist-pinned-only`
+  (default on) saves only pinned items. Caps: text only, ≤ 25 items, ≤ 256
+  KiB; pinned first, then newest; an item too big is skipped, never cut.
+- Nothing is saved until the load has finished, so a save can never
+  overwrite the saved copy with a half-loaded history.
+- Disable: one last save. When the screen is locking (`Main.sessionMode
+  .isLocked`) and `clear-on-lock` is on (default), only pinned items are
+  kept. A pending load is cancelled. Logout may not call `disable()`, so
+  changes from the last 2 s before logging out can be lost.
+- Failure (no keyring, keyring locked, daemon gone): one `console.warn`
+  with the error kind only; memory-only until persistence is toggled or the
+  next unlock. The connection is a private `Secret.Service.open()`; after a
+  failure it is dropped, and an operation on a reused connection is retried
+  once with a fresh one (keyring daemon restarts leave stale sessions).
 - Honest limits: the keyring protects data on disk (stolen disk, backups);
   it does **not** protect against malware running as you while you're
   logged in. That malware could read the clipboard directly anyway.
+- Prefs (Privacy page, "Saved History"): save switch, "Save only pinned
+  items", "Keep only pinned items when locking" (the last two greyed out
+  while saving is off). No separate "delete now" button: turning saving off
+  deletes the copy (DD-18). Pinning itself has no UI until Phase 7, so with
+  "only pinned" on, the saved copy stays empty until then.
 
 ## 3. Design decision log
 
@@ -280,3 +303,7 @@ when the setting changes. Timer removed when set to 0 and on destroy.
 | DD-15 | Warn on conflicts, allow "Set Anyway" | Refuse conflicting shortcuts | User may intend to replace a GNOME binding; we only inform |
 | DD-16 | Own app chooser dialog | `Gtk.AppChooserDialog` | Deprecated in GTK 4.22; ours is ~150 lines and searchable |
 | DD-17 | Key controller on the `Adw.Dialog`, not the window | Window-level controller | libadwaita routes keys directly to the open dialog |
+| DD-18 | Switch off = delete the saved copy; no separate "Delete now" button | Extra button | One control, one meaning; fewer states to test |
+| DD-19 | Never prompt to unlock the keyring; locked = memory-only | Let libsecret prompt | A surprise password dialog from the panel is confusing; GNOME unlocks the login keyring at login anyway |
+| DD-20 | Private `Secret.Service.open()` connection, reset after failure + one retry | Shared `Secret.Service.get()` / `password_*` helpers | Shared connection keeps a dead session after a daemon restart, breaking every later save until the Shell restarts (found by test-phase6) |
+| DD-21 | Saved items are validated, never repaired; corrupt data is ignored and replaced on the next save | Try to recover partial data | Keyring content is input like any other; simplest safe rule |

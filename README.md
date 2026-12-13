@@ -4,11 +4,13 @@ A private clipboard history for GNOME Shell, built into the date/notification
 panel. Press **Super + V** (or click the clock) to see what you copied
 recently; click an item to copy it again.
 
-> **Status:** Phase 5 of 6. Press **Super + V** (or click the clock): a
+> **Status:** Phase 6 of 6 done (core complete; Phase 7 = extras such as
+> pinning, search and images). Press **Super + V** (or click the clock): a
 > "Clipboard" column shows your recent copies with the newest one focused.
 > Press Enter (or click) to copy it again. Super + M still opens
 > notifications. Settings: `gnome-extensions prefs clipboard-panel@ali-zafar-awan.github.io`
-> (or the Extensions app). Expiry and keyring storage arrive in Phase 6.
+> (or the Extensions app): shortcut, private mode, limits, ignored apps,
+> automatic deletion, and optional saving in the GNOME keyring.
 
 - UUID: `clipboard-panel@ali-zafar-awan.github.io`
 - Supports: GNOME Shell 50 (ES-module extension format)
@@ -31,7 +33,26 @@ recently; click an item to copy it again.
 - Content flagged by password managers (`x-kde-passwordManagerHint`) is
   never recorded.
 - No network access, no subprocesses, no logging of clipboard content.
-- Saving history (to the GNOME Keyring) is opt-in and off by default.
+- Optional automatic deletion of items older than N minutes.
+- Saving history (to the GNOME Keyring) is opt-in and off by default. When
+  on, it is encrypted with your login password; turning it off deletes it.
+  The extension never asks you to unlock the keyring: if it's locked, it
+  simply doesn't save.
+
+### Security checklist (verified by `tools/headless/test-phase6.sh`)
+
+| Promise | How it's kept |
+|---|---|
+| Memory only by default | `persist-history` defaults to off; libsecret isn't even loaded |
+| Wiped on lock | GNOME disables extensions on lock; `disable()` destroys the history |
+| Saved copy encrypted at rest | One item in the login keyring; never a file (no file-writing code at all) |
+| Saved copy deleted when you turn saving off | `password clear` on switch-off, queued after any pending save |
+| Locking also trims the saved copy | `clear-on-lock` (default on) keeps only pinned items |
+| Never records sensitive copies | Password-manager hint checked before reading; ignored apps |
+| Never logs content | Only fixed messages + error kind (`describeError`); grep-checked |
+| No network, subprocesses, `eval` | grep-checked in every module |
+| Saved data is untrusted | Validated on load; anything unexpected is dropped |
+| Honest limit | The keyring protects the copy on disk, not against programs running as you |
 
 ## Files
 
@@ -40,13 +61,16 @@ recently; click an item to copy it again.
 | `metadata.json` | Extension identity and supported GNOME versions |
 | `extension.js` | Lifecycle only: build modules in `enable()`, tear down in `disable()` |
 | `clipboardMonitor.js` | Watches the clipboard (event-driven), filters, reads text with a size cap |
-| `historyStore.js` | In-memory history: dedupe, pin, delete, clear, max size, expiry |
+| `historyStore.js` | In-memory history: dedupe, pin, delete, clear, max size, expiry, merge saved items |
+| `historyCodec.js` | History ⇄ saved JSON, with limits and strict checks |
+| `expiry.js` | Deletes items older than `expiry-minutes` (checked once a minute) |
+| `storage.js` | Optional saved copy in the GNOME login keyring (libsecret) |
 | `mimeTypes.js` | Detects password-manager hints; picks the text format |
 | `sanitize.js` | Safe one-line previews; error descriptions without content |
 | `accelerators.js` | Compares shortcut strings (`<Super>v` = `<super>V` = `<Mod4>v`) |
 | `keybinding.js` | Super+V: crash-safe takeover from GNOME's `toggle-message-tray` |
 | `prefs.js` | Preferences window (separate GTK4 process) |
-| `prefs/*.js` | Preferences pages and dialogs: shortcut editor, ignored-apps chooser |
+| `prefs/*.js` | Preferences pages and dialogs: shortcut editor, ignored apps, expiry, saved history |
 | `ui/clipboardSection.js` | The "Clipboard" column in the date menu |
 | `ui/clipboardItem.js` | One row: preview text and delete button |
 | `stylesheet.css` | Sizes and spacing only; colours come from the theme |
@@ -95,7 +119,13 @@ window) and prints PASS/FAIL:
 ```bash
 bash tools/headless/test-phase4.sh   # Super+V takeover, menu keys, crash recovery
 bash tools/headless/test-phase5.sh   # preferences window, shortcut editor, ignored apps
+bash tools/headless/test-phase6.sh   # expiry, keyring saving, lock/unlock, security greps (~2 min)
 ```
+
+The sandbox starts its **own** throwaway keyring daemon (password
+`sandbox-only-password`, files deleted by `stop.sh`); your real keyring is
+never used. `secret lookup` (after `source tools/headless/env.sh`) shows
+the sandbox's saved copy.
 
 Screenshots of the menu are saved to `$XDG_RUNTIME_DIR/clipboard-panel-shots/`.
 For poking around by hand: `bash tools/headless/start.sh`, then
@@ -170,6 +200,10 @@ gsettings reset org.gnome.shell.keybindings toggle-message-tray
 gsettings --schemadir ~/.local/share/gnome-shell/extensions/clipboard-panel@ali-zafar-awan.github.io/schemas \
   reset org.gnome.shell.extensions.clipboard-panel message-tray-binding-saved
 ```
+
+Delete a saved history copy by hand (if saving was on): open **Passwords
+and Keys** (Seahorse), *Login* keyring, delete "Clipboard Panel history".
+Or turn "Save history in the keyring" off in the settings, which deletes it.
 
 While the extension is enabled, GNOME's `toggle-message-tray` is
 intentionally missing `<Super>v` (it's ours). It is put back on disable,

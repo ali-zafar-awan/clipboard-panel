@@ -6,6 +6,7 @@
 //     gjs -m tools/headless/secret.js lookup   # prints the stored JSON, or "null"
 //     gjs -m tools/headless/secret.js clear    # deletes it, prints true/false
 //     gjs -m tools/headless/secret.js store '{"version":1,"items":[]}'
+//     gjs -m tools/headless/secret.js lock     # locks the default keyring
 //
 // Talks to whatever secret service is on $DBUS_SESSION_BUS_ADDRESS: after
 // `source tools/headless/env.sh` that is the sandbox's own keyring.
@@ -47,8 +48,12 @@ if (command === 'lookup') {
     Secret.password_store(schema, attributes, Secret.COLLECTION_DEFAULT,
         'Clipboard Panel history', value ?? '', null,
         finish(r => Secret.password_store_finish(r)));
+} else if (command === 'lock') {
+    const service = Secret.Service.get_sync(Secret.ServiceFlags.LOAD_COLLECTIONS, null);
+    const login = Secret.Collection.for_alias_sync(service, 'default', Secret.CollectionFlags.NONE, null);
+    service.lock(login ? [login] : [], null, finish(r => service.lock_finish(r)[0]));
 } else {
-    print('usage: lookup | clear | store JSON');
+    print('usage: lookup | clear | store JSON | lock');
     System.exit(2);
 }
 loop.run();

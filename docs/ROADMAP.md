@@ -11,9 +11,9 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 
 | | |
 |---|---|
-| **Current phase** | Phase 5 done and verified by automated headless tests (31/31, 2026-12-13); Phase 6 next |
-| **Next action** | Phase 6: `expiry.js`, `storage.js` (libsecret), their prefs rows, remove lifecycle logs. Self-test with `tools/headless/` (note: the sandbox currently reaches the REAL keyring daemon via `GNOME_KEYRING_CONTROL`; isolate it before testing storage) |
-| **Waiting on user** | Nothing. Deferred to final real-session test: lock/unlock (D-2), real Super+V/Super+M, preferences on the real desktop (first shortcut edit shows GNOME's "Allow inhibiting shortcuts" prompt) |
+| **Current phase** | Phase 6 done and verified by automated headless tests (40/40, two runs, 2026-12-13). Core (Phases 1–6) complete |
+| **Next action** | User: final real-session test (below). Then Phase 7 (pin UI, search, images) if wanted |
+| **Waiting on user** | Final real-session test: real lock/unlock (D-2), real Super+V/Super+M, preferences on the real desktop (first shortcut edit shows GNOME's "Allow inhibiting shortcuts" prompt), saving on → item visible in Seahorse → off → gone |
 | Last updated | 2026-12-13 |
 
 ## Phase overview
@@ -25,7 +25,7 @@ Legend: `[x]` done and verified · `[~]` done, not yet verified by the user ·
 | 3 | UI: third column in the date menu | Done |
 | 4 | Super + V keybinding (crash-safe takeover) | Done (real-session check deferred) |
 | 5 | Preferences window (GTK4 + Adw) | Done (real-session check deferred) |
-| 6 | Security features + optional keyring persistence | Not started |
+| 6 | Security features + optional keyring persistence | Done (real-session check deferred) |
 | 7 | Nice to have: pin UI, search, images | Not started |
 | R | Release: EGO review readiness | Not started |
 
@@ -169,21 +169,27 @@ All 31 checks PASS, two consecutive runs.
 ## Phase 6 — Security features + persistence
 
 Deliverables
-- [ ] `expiry.js`; private-mode toggle wired everywhere; ignored apps verified
-- [ ] `storage.js` (libsecret) per DESIGN §2.7
-- [ ] Prefs rows: expiry (`Adw.SpinRow`, 0 = off), clear on lock, persistence switch + warning, pinned-only, "Delete saved history now" (DD-13)
-- [ ] Headless sandbox: isolate the keyring (it currently finds the real daemon via `GNOME_KEYRING_CONTROL`) before any storage test
-- [ ] Remove Phase 1 lifecycle `console.log` lines
-- [ ] Final security checklist + recovery guide in README
+- [x] `expiry.js` (SEC-6); private mode and ignored apps already verified in Phase 5 tests
+- [x] `storage.js` (libsecret, private connection) + pure `historyCodec.js` + `historyStore.importItems()` per DESIGN §2.7
+- [x] Prefs rows (Privacy page): expiry spin row (0 = never), save switch with honest description, pinned-only, keep-only-pinned-on-lock. No separate "Delete now" button: switching off deletes (DD-18)
+- [x] Headless sandbox: own unlocked keyring daemon (`startkeyring`, `restartkeyring`, `keyringpid`, `secret`); real keyring untouched; lock simulated with session mode `unlock-dialog`
+- [x] Phase 1 lifecycle `console.log` lines removed
+- [x] Security checklist + recovery (delete saved copy) in README
+- [x] Unit tests: 72/72 (+10 codec, +4 importItems)
 
-Checklist
-- [ ] Expiry: set 1 minute → unpinned items vanish, pinned stay (SEC-6)
-- [ ] Persistence off (default): no keyring item exists (`secret-tool search` shows nothing)
-- [ ] Persistence on: item appears in Seahorse ("Passwords and Keys"); survives logout
-- [ ] Persistence turned off → secret deleted
-- [ ] Keyring unavailable (nested session) → no crash, memory-only, one log line
-- [ ] `grep -rn "console\." *.js ui/` → no call includes clipboard text (SEC-5)
-- [ ] No `eval`, `new Function`, `Gio.Subprocess`, `GLib.spawn*`, network APIs (CON-5)
+Checklist — verified 2026-12-13 by `bash tools/headless/test-phase6.sh`
+(40 checks, two consecutive runs; Phase 4 64/64 and Phase 5 31/31 re-run green)
+- [x] Expiry: setting it removes old unpinned items at once, pinned stay; the once-a-minute timer removes items as they age; 0 = never; also applies to items loaded from the keyring (SEC-6)
+- [x] Persistence off (default): no keyring item exists
+- [x] Persistence on: saved 2 s after changes; pinned-only respected; survives disable/enable and a full shell restart (logout/login)
+- [x] Lock: extension disabled, saved copy trimmed to pinned (clear-on-lock); unlock restores pinned with pin; clear-on-lock off keeps everything (SEC-7, D-2)
+- [x] Persistence turned off → secret deleted, nothing saved afterwards
+- [x] Keyring locked → no unlock prompt, one warning (error kind only), still recording in memory, real saved copy NOT overwritten
+- [x] Keyring daemon restarted while on → next save recovers silently (fresh session)
+- [x] Corrupt saved data → ignored, extension stays enabled, replaced by a valid copy
+- [x] Prefs: rows work by mouse; detail rows greyed out while saving is off; extension follows live
+- [x] `console.*` calls log only fixed text + error kind (SEC-5); no `console.log` left; no `eval`/`new Function`/subprocess/network/file writes (CON-5, SEC-13) — grep checks in the script
+- [ ] Real session: turn saving on → "Clipboard Panel history" visible in Seahorse → turn off → gone; lock/unlock with real password
 
 ## Phase 7 — Nice to have
 

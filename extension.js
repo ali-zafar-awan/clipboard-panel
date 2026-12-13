@@ -13,7 +13,8 @@
 // disable() can run many times in one session (every lock/unlock cycle).
 //
 // Because GNOME disables extensions on the lock screen, disable() destroying
-// the store is what makes history "wipe on lock" (decision D-2).
+// the store is what makes history "wipe on lock" (decision D-2). If saving
+// to the keyring is on (off by default), the saved copy is updated first.
 //
 // This file only builds modules and connects them; the real work happens in
 // the modules themselves. See docs/ARCHITECTURE.md §3 for the full order.
@@ -22,8 +23,10 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {ClipboardMonitor} from './clipboardMonitor.js';
+import {Expiry} from './expiry.js';
 import {HistoryStore} from './historyStore.js';
 import {ShortcutTakeover} from './keybinding.js';
+import {HistoryStorage} from './storage.js';
 import {ClipboardSection} from './ui/clipboardSection.js';
 
 export default class ClipboardPanelExtension extends Extension {
@@ -44,14 +47,27 @@ export default class ClipboardPanelExtension extends Extension {
                 () => this._store.setMaxItems(this._settings.get_int('max-items'))),
         ];
 
-        // 4. Clipboard monitor -> store.
+        // 4. Expiry (SEC-6): drop unpinned items older than expiry-minutes.
+        this._expiry = new Expiry({settings: this._settings, store: this._store});
+        this._expiry.enable();
+
+        // 5. Saved history (D-3, off by default). Loads asynchronously; saved
+        //    items may be old, so expiry runs again once they're merged.
+        this._storage = new HistoryStorage({
+            settings: this._settings,
+            store: this._store,
+            onLoaded: () => this._expiry?.run(),
+        });
+        this._storage.enable();
+
+        // 6. Clipboard monitor -> store.
         this._monitor = new ClipboardMonitor({
             settings: this._settings,
             onText: text => this._store.addText(text),
         });
         this._monitor.start();
 
-        // 5. UI: the "Clipboard" column in the date menu. If GNOME's layout
+        // 7. UI: the "Clipboard" column in the date menu. If GNOME's layout
         //    ever changes so we can't find where to put it, keep recording
         //    but skip the UI rather than break the Shell.
         this._section = new ClipboardSection({
@@ -64,7 +80,7 @@ export default class ClipboardPanelExtension extends Extension {
             this._section = null;
         }
 
-        // 6. Super+V (FR-8, FR-10). Takes our shortcut out of GNOME's
+        // 8. Super+V (FR-8, FR-10). Takes our shortcut out of GNOME's
         //    toggle-message-tray (backed up first, crash-safe) and registers
         //    ours. Without our column, fall back to GNOME's own behaviour
         //    (open the date menu) so the shortcut never goes dead.
@@ -78,28 +94,33 @@ export default class ClipboardPanelExtension extends Extension {
             },
         });
         this._shortcut.enable();
-
-        // Lifecycle messages only — never clipboard content. Removed in
-        // Phase 6 (EGO reviewers dislike chatty logs).
-        console.log(`${this.metadata.uuid}: enabled`);
     }
 
     disable() {
         // Reverse order of enable().
 
-        // 6. Shortcut: unregister ours, restore GNOME's toggle-message-tray.
+        // 8. Shortcut: unregister ours, restore GNOME's toggle-message-tray.
         //    Runs on every lock too, so Super+V is GNOME's again while locked.
         this._shortcut?.destroy();
         this._shortcut = null;
 
-        // 5. UI. destroy() also removes the column from the date menu and
+        // 7. UI. destroy() also removes the column from the date menu and
         //    disconnects its store listener and settings binding.
         this._section?.destroy();
         this._section = null;
 
-        // 4. Stop listening first, so nothing new arrives while tearing down.
+        // 6. Stop listening first, so nothing new arrives while tearing down.
         this._monitor?.destroy();
         this._monitor = null;
+
+        // 5. Saved history: one last save (pinned only when the screen is
+        //    locking and clear-on-lock is on), then stop.
+        this._storage?.destroy({locking: Main.sessionMode.isLocked});
+        this._storage = null;
+
+        // 4. Expiry timer.
+        this._expiry?.destroy();
+        this._expiry = null;
 
         // 3. Settings handlers.
         for (const id of this._settingsHandlerIds ?? [])
@@ -112,7 +133,5 @@ export default class ClipboardPanelExtension extends Extension {
 
         // 1. Settings.
         this._settings = null;
-
-        console.log(`${this.metadata.uuid}: disabled`);
     }
 }

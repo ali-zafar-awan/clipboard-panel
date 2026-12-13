@@ -195,6 +195,60 @@ export class HistoryStore {
     }
 
     /**
+     * Add saved items (loaded from the keyring) to the history.
+     *
+     * Copies made in this session win: if a saved text is already in the
+     * list, only its pin is added. Saved timestamps are kept (but never in
+     * the future), the list is re-sorted newest first, and the size limit
+     * applies as usual. Invalid entries are skipped.
+     *
+     * @param {unknown} saved - [{text, createdAt, pinned}, …]
+     * @returns {number} how many new items were added (before trimming)
+     */
+    importItems(saved) {
+        if (!Array.isArray(saved))
+            return 0;
+
+        const now = this.#now();
+        let added = 0;
+        let changed = false;
+        for (const entry of saved) {
+            if (typeof entry?.text !== 'string' || entry.text.trim() === '' ||
+                !Number.isFinite(entry.createdAt))
+                continue;
+            const pinned = entry.pinned === true;
+
+            const index = this.#items.findIndex(
+                item => item.kind === ItemKind.TEXT && item.text === entry.text);
+            if (index >= 0) {
+                if (pinned && !this.#items[index].pinned) {
+                    this.#items[index] = Object.freeze({...this.#items[index], pinned: true});
+                    changed = true;
+                }
+                continue;
+            }
+
+            this.#items.push(Object.freeze({
+                id: this.#nextId++,
+                kind: ItemKind.TEXT,
+                text: entry.text,
+                createdAt: Math.min(entry.createdAt, now),
+                pinned,
+            }));
+            added++;
+            changed = true;
+        }
+
+        if (!changed)
+            return 0;
+        // Array.prototype.sort is stable: equal timestamps keep their order.
+        this.#items.sort((a, b) => b.createdAt - a.createdAt);
+        this.#trim();
+        this.#emitChanged();
+        return added;
+    }
+
+    /**
      * Subscribe to changes. The callback gets no arguments; read `items`.
      *
      * @param {() => void} callback

@@ -12,6 +12,8 @@ source "$HERE/env.sh" 2>/dev/null
 
 pid="$(shellpid || true)"
 [ -n "$pid" ] && kill $pid && echo "stopped headless shell $pid"
+kpid="$(keyringpid || true)"
+[ -n "$kpid" ] && kill "$kpid" && echo "stopped sandbox keyring $kpid"
 [ -d "$SB" ] && touch "$SB/stop"
 sleep 2
 case "$SB" in

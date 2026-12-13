@@ -2,5 +2,6 @@
   "uuid": "unsafe-helper@test.local",
   "name": "Test helper (headless sandbox only)",
   "description": "Turns on unsafe mode so scripted tests can use org.gnome.Shell.Eval. Never install this in a real session.",
-  "shell-version": ["50"]
+  "shell-version": ["50"],
+  "session-modes": ["user", "unlock-dialog"]
 }

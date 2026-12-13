@@ -15,6 +15,10 @@
 SB="${XDG_RUNTIME_DIR:-/tmp}/clipboard-panel-headless"
 export XDG_CONFIG_HOME="$SB/config" XDG_DATA_HOME="$SB/data"
 unset GSETTINGS_BACKEND GDK_BACKEND
+# The sandbox has its own keyring daemon (started by start.sh). Point
+# keyring discovery at it, never at the real one in $XDG_RUNTIME_DIR/keyring.
+KEYRING_RUN="$SB/keyring-run"
+export GNOME_KEYRING_CONTROL="$KEYRING_RUN/keyring"
 if [ -f "$SB/bus" ]; then
     DBUS_SESSION_BUS_ADDRESS="$(cat "$SB/bus")"
     export DBUS_SESSION_BUS_ADDRESS
@@ -23,6 +27,7 @@ else
 fi
 
 U=clipboard-panel@ali-zafar-awan.github.io
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 X=org.gnome.shell.extensions.clipboard-panel
 S="$XDG_DATA_HOME/gnome-shell/extensions/$U/schemas"
 HEADLESS_CMD='gnome-shell --headless --virtual-monitor 1280x800 --wayland --no-x11'
@@ -42,6 +47,52 @@ check() {
 # Exact match (-x) on the full command line, so it can never match the real
 # shell (/usr/bin/gnome-shell --mode=…) or a devkit nested shell.
 shellpid() { pgrep -xf "$HEADLESS_CMD"; }
+
+# PID of whatever owns the Secret Service on the SANDBOX bus (our keyring
+# daemon), asked from that bus itself: never matches the real keyring.
+keyringpid() {
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.GetConnectionUnixProcessID org.freedesktop.secrets 2>/dev/null |
+        sed -nE 's/^\(uint32 ([0-9]+),\)$/\1/p'
+}
+
+# startkeyring — unlocked throwaway login keyring for the sandbox: files in
+# $XDG_DATA_HOME/keyrings, control socket in $KEYRING_RUN. If it dies, D-Bus
+# would auto-start another one: the activation environment points that one
+# at the sandbox too (it then finds the keyring LOCKED and asks to unlock).
+startkeyring() {
+    mkdir -p -m 700 "$KEYRING_RUN"
+    dbus-update-activation-environment XDG_RUNTIME_DIR="$KEYRING_RUN" \
+        GNOME_KEYRING_CONTROL="$GNOME_KEYRING_CONTROL" \
+        XDG_DATA_HOME="$XDG_DATA_HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME"
+    printf '%s' 'sandbox-only-password' |
+        XDG_RUNTIME_DIR="$KEYRING_RUN" gnome-keyring-daemon --unlock \
+            --components=secrets --control-directory="$GNOME_KEYRING_CONTROL" >/dev/null
+}
+
+# restartkeyring — the test's way to "unlock" a keyring it locked: replace
+# the daemon with a fresh unlocked one. If something talks to the secret
+# service in between, D-Bus auto-starts a daemon that finds the keyring
+# locked; then kill that one (it's on the sandbox bus) and try again.
+restartkeyring() {
+    local i j old pid
+    for i in 1 2 3 4 5; do
+        old="$(keyringpid)"
+        if [ -n "$old" ]; then
+            kill "$old"
+            # Wait until it has really exited (it owns the bus name until then).
+            for j in $(seq 1 50); do kill -0 "$old" 2>/dev/null || break; sleep 0.1; done
+        fi
+        startkeyring
+        pid="$(keyringpid)"
+        [[ -n "$pid" && "$pid" != "$old" && "$(ps -o args= -p "$pid")" == *--unlock* ]] && return 0
+    done
+    echo "could not restart the sandbox keyring unlocked" >&2
+    return 1
+}
+
+# secret lookup|clear|store JSON|lock — the extension's keyring item (secret.js)
+secret() { gjs -m "$PROJECT_DIR/tools/headless/secret.js" "$@"; }
 
 startshell() {
     # shellcheck disable=SC2086
@@ -113,10 +164,14 @@ press_text() {
 openprefs() {
     local wd
     wd="$(ev 'GLib.getenv("WAYLAND_DISPLAY")' | sed -E "s/.*'\"(.*)\"'.*/\1/")"
+    # The real runtime dir only while the app starts (it needs the display
+    # socket there); then back to the keyring-safe value (see startkeyring).
     dbus-update-activation-environment WAYLAND_DISPLAY="$wd" \
+        XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" \
         XDG_DATA_HOME="$XDG_DATA_HOME" XDG_CONFIG_HOME="$XDG_CONFIG_HOME"
     gnome-extensions prefs "$U"
     sleep 3
+    dbus-update-activation-environment XDG_RUNTIME_DIR="$KEYRING_RUN"
 }
 
 # click X Y — left click at screen coordinates (as in a screenshot).

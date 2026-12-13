@@ -17,6 +17,8 @@
 #         "unsafe mode", which GNOME requires before org.gnome.Shell.Eval
 #         will run JavaScript. It exists only inside this sandbox and is
 #         never part of the real extension.
+#   * its own unlocked keyring daemon (throwaway password, files under
+#     XDG_DATA_HOME), so storage tests never touch your real keyring
 #   * --headless --virtual-monitor: draws into memory, not on your screen.
 # Key presses for tests are made with a Clutter virtual keyboard INSIDE the
 # headless shell (see keys-phase4.js), so they never reach the real desktop.
@@ -60,6 +62,8 @@ for _ in $(seq 1 20); do [ -e "$SB/ready" ] && break; sleep 0.5; done
 
 # shellcheck source=env.sh
 source "$HERE/env.sh"
+startkeyring
+[ -n "$(keyringpid)" ] || { echo "sandbox keyring did not start" >&2; exit 1; }
 startshell
 waitshell
 inputdevices >/dev/null

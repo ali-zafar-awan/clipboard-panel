@@ -96,7 +96,7 @@ These were asked and answered; don't change them without asking again.
 
 | ID | Requirement | How it's met | Phase |
 |---|---|---|---|
-| SEC-1 | Private by default: memory only; persistence is opt-in (`persist-history` default `false`). | Schema default; storage module not created unless on | 1, 6 |
+| SEC-1 | Private by default: memory only; persistence is opt-in (`persist-history` default `false`). | Schema default; `storage.js` doesn't load libsecret or touch the keyring unless on; turning it off deletes the saved copy | 1, 6 |
 | SEC-2 | When persistence is on, data is encrypted at rest. | Stored as a libsecret item in the login keyring (D-3). The original spec's file storage (0700 dir / 0600 file / atomic write) is **not used**; the keyring daemon owns storage. If a file is ever added, those rules apply. | 6 |
 | SEC-3 | Skip content marked sensitive (`x-kde-passwordManagerHint`, case-insensitive). Decided from MIME types **before** reading bytes. | `mimeTypes.js` | 2 |
 | SEC-4 | Setting with apps to ignore (`ignored-apps`, desktop IDs). Best effort: uses the focused app at copy time (Wayland doesn't expose the copying client). | `clipboardMonitor.js` | 2 |

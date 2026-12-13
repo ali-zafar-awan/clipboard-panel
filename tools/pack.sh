@@ -3,7 +3,7 @@
 #
 # tools/pack.sh: build the release zip in dist/ (for extensions.gnome.org
 # or a GitHub release). Only what the extension needs at runtime goes in:
-# no tests/, tools/, docs/, README or CLAUDE.md (EGO review rule:
+# no tests/, tools/, docs/, public/ or Markdown files (EGO review rule:
 # "should not include files that are not necessary for it to function").
 #
 #     bash tools/pack.sh
@@ -32,7 +32,7 @@ echo "Built $zip:"
 unzip -Z1 "$zip"
 
 # Safety net: development files must never end up in the zip.
-if unzip -Z1 "$zip" | grep -qE '^(tests|tools|docs)/|CLAUDE\.md|README'; then
+if unzip -Z1 "$zip" | grep -qE '^(tests|tools|docs|public)/|\.md$'; then
     echo "ERROR: development files in the zip" >&2
     exit 1
 fi

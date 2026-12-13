@@ -122,7 +122,7 @@ Deliverables
 - [x] `accelerators.js` (pure) + `tests/accelerators.test.js` (9 tests)
 - [x] `ClipboardSection.toggleMenu()` (open + focus newest row / close)
 - [x] `extension.js` step 6 (after the section; destroyed first); fallback `Main.panel.toggleCalendar()`
-- [x] README (status, files, recovery), ARCHITECTURE, DESIGN §2.4 + DD-10…12, CLAUDE.md pure-module list
+- [x] README (status, files, recovery), ARCHITECTURE, DESIGN §2.4 + DD-10…12, project notes (pure-module list)
 - [x] `tools/headless/` automated test harness + `test-phase4.sh` (64 checks)
 
 Checklist — verified 2026-12-13 by `bash tools/headless/test-phase4.sh` (64 checks; re-run green after the Phase 5 harness changes)
@@ -150,7 +150,7 @@ Deliverables
 - [x] `prefs.js` + `prefs/generalPage.js`, `prefs/privacyPage.js`, `prefs/shortcutDialog.js`, `prefs/appChooserDialog.js` (DESIGN §2.5)
 - [x] `findConflicts()` in `accelerators.js` + 3 unit tests (58/58)
 - [x] `tools/headless`: persistent virtual keyboard/pointer (`inputdevices`), `press`, `press_text`, `click`, `shot`, `openprefs`, `closeprefs`; `test-phase5.sh` (31 checks)
-- [x] Docs: DESIGN §2.5 + DD-13…17, ARCHITECTURE (prefs files, APIs), SRS FR-11 note, README, CLAUDE.md
+- [x] Docs: DESIGN §2.5 + DD-13…17, ARCHITECTURE (prefs files, APIs), SRS FR-11 note, README, project notes
 
 Checklist — verified 2026-12-13 by `bash tools/headless/test-phase5.sh`
 (preferences opened via `gnome-extensions prefs` in the headless shell and
@@ -242,7 +242,7 @@ Checklist (rules read from gjs.guide review guidelines, 2026-12-13)
 - [ ] Default shortcut rule: knowingly NOT followed (D-5)
 - [x] User installed the zip on the real desktop (link removed); works after reboot (2026-12-13)
 - [x] Public-facing files in `public/` (README with install/privacy/settings, CHANGELOG, screenshot); release steps in `docs/RELEASING.md`
-- [x] One repo, two branches (docs/RELEASING.md): local-only `dev` (everything; push guards), public `main` in worktree `../clipboard-panel-release` (README, CHANGELOG, screenshot, LICENSE)
+- [x] One repo, two branches (docs/RELEASING.md): `dev` (everything, pushed since 2026-12-13), default `main` in worktree `../clipboard-panel-release` (README, CHANGELOG, screenshot, LICENSE)
 - [x] Force-pushed `main`: GitHub shows only README, CHANGELOG, screenshot, LICENSE; one commit; only contributor is the user (2026-12-13)
 - [x] GitHub release v0.1.0 with the zip (published 2026-12-13)
 - [ ] User can explain every module (walk-through) before EGO upload

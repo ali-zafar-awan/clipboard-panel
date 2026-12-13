@@ -1,32 +1,16 @@
 # Releasing
 
-One GitHub repository, `ali-zafar-awan/clipboard-panel` (public), and two
+One GitHub repository, `ali-zafar-awan/clipboard-panel` (public), two
 branches:
 
 | Branch | Where | Contains |
 |---|---|---|
-| `dev` | **this folder, local only, never pushed** | Everything: source, tests, tools, docs, history |
-| `main` | `../clipboard-panel-release` (a git worktree), pushed to GitHub | Only `README.md`, `CHANGELOG.md`, `screenshot.png`, `LICENSE` |
+| `dev` | this folder, pushed to GitHub | Everything: source, tests, tools, docs |
+| `main` (default) | `../clipboard-panel-release` (a git worktree) | Only `README.md`, `CHANGELOG.md`, `screenshot.png`, `LICENSE`: what visitors see first |
 
 The release zips are attached to GitHub Releases of the same repository.
 The public files are written here, in `public/` on `dev`, and copied to
-`main` at release time.
-
-Guards against pushing `dev` by accident (local only, not in git):
-- `git config branch.dev.pushRemote no-push-dev-is-private`: a plain
-  `git push` on `dev` fails.
-- `.git/hooks/pre-push`: refuses any push of `dev`, even
-  `git push --all` or `git push origin dev`.
-
-**Backups:** `dev` exists only on this drive. Copy the folder (or run
-`git bundle create /path/to/usb/clipboard-dev.bundle dev`) to a USB stick
-or another disk now and then.
-
-**What stays private:** tests, tools, docs, CLAUDE.md and the history.
-The release zip itself contains the extension's JavaScript: GNOME
-extensions are not compiled, so anyone who downloads a release can read
-the code. Minifying or obfuscating is not an option: GPL needs the source
-to be available, and extensions.gnome.org rejects it.
+`main` at release time. Push `dev` whenever you like (`git push`).
 
 ## What is a git worktree?
 
@@ -61,9 +45,9 @@ for t in 4 5 6 7; do bash tools/headless/test-phase$t.sh || break; done
 #    "## 0.1.1 (date)" section at the top of public/CHANGELOG.md, and update
 #    public/README.md if features or settings changed.
 
-# 3. Build the zip, commit on dev (local), tag
+# 3. Build the zip, commit and push dev
 bash tools/pack.sh
-git add -A && git commit -m "Release 0.1.1" && git tag v0.1.1
+git add -A && git commit -m "Release 0.1.1" && git push
 
 # 4. Copy the public files to main and push main
 cp public/README.md public/CHANGELOG.md public/screenshot.png LICENSE ../clipboard-panel-release/
@@ -78,8 +62,8 @@ gh release create v0.1.1 \
 NOTES
 ```
 
-Do not `git push --tags` from this folder: the `v…` tags on `dev` point at
-private commits. `gh release create … --target main` makes the public tag.
+Release tags (`v0.1.1`) are made on `main` by `gh release create … --target main`;
+don't create `v…` tags on `dev`.
 
 Then install the zip on your own desktop (`gnome-extensions install --force
 dist/…zip`, log out and back in) and check it once more.

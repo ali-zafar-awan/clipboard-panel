@@ -240,8 +240,10 @@ Checklist (rules read from gjs.guide review guidelines, 2026-12-13)
 - [x] Schema ID/path under `org.gnome.shell.extensions`; XML file included
 - [x] Description explains clipboard access, privacy behaviour and Super+V takeover
 - [ ] Default shortcut rule: knowingly NOT followed (D-5)
-- [ ] User installs the zip on the real desktop (replaces the link; fixes "doesn't exist" after reboot)
-- [ ] GitHub release v0.1.0 with the zip (user)
+- [x] User installed the zip on the real desktop (link removed); works after reboot (2026-12-13)
+- [x] Public-facing files in `public/` (README with install/privacy/settings, CHANGELOG, screenshot); release steps in `docs/RELEASING.md`
+- [ ] Repos split: this one renamed `clipboard-panel-dev` + private; new public `clipboard-panel` with `public/` files + LICENSE
+- [ ] GitHub release v0.1.0 with the zip
 - [ ] User can explain every module (walk-through) before EGO upload
 - [ ] Tested on a clean user account
 - [ ] Upload to extensions.gnome.org (user's account)
